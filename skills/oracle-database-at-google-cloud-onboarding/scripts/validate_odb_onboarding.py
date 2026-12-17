@@ -27,10 +27,12 @@ _RESOURCE_HEADER_RE = re.compile(
 _TFVARS_PW_RE = re.compile(
     r'(?i)^\s*[a-z0-9_]*(?:admin_password|db_password|password)[a-z0-9_]*\s*=\s*"[^"]+"'
 )
-_HCL_LITERAL_PW_RE = re.compile(
-    r'^\s*(admin_password|tde_wallet_password)\s*=\s*"(?!\$\{)[^"]+"'
-)
+_HCL_LITERAL_STR_RE = re.compile(r'^"(?!.*\$\{)[^"]*"$')
 _HCL_IDENT_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_-]*")
+_HEREDOC_START_RE = re.compile(r"<<-?([A-Za-z_][A-Za-z0-9_-]*)\r?\n")
+_NON_RESOURCE_BLOCK_RE = re.compile(
+    r'\b(?:variable\s+"([A-Za-z0-9_-]+)"|(locals))\s*\{'
+)
 _HCL_SENSITIVE_ATTRS: frozenset[str] = frozenset({
     "admin_password",
     "tde_wallet_password",
@@ -274,10 +276,10 @@ def _advance_hcl_non_code(text: str, pos: int) -> int | None:
       pos += 1
     return n
   if ch == "<" and pos + 1 < n and text[pos + 1] == "<":
-    m = re.match(r"<<-?([A-Za-z_][A-Za-z0-9_-]*)\r?\n", text[pos:])
+    m = _HEREDOC_START_RE.match(text, pos)
     if m:
       marker = m.group(1)
-      search_pos = pos + m.end()
+      search_pos = m.end()
       end_match = re.search(
           rf"(?m)^[ \t]*{re.escape(marker)}[ \t]*\r?$", text[search_pos:]
       )
@@ -312,7 +314,7 @@ def _consume_hcl_expr(text: str, pos: int) -> tuple[str, int]:
     return text[start:pos].strip(), pos
 
   if text[pos : pos + 2] == "<<":
-    m = re.match(r"<<-?([A-Za-z_][A-Za-z0-9_-]*)\r?\n", text[pos:])
+    m = _HEREDOC_START_RE.match(text, pos)
     if m:
       next_pos = _advance_hcl_non_code(text, pos)
       end = n if next_pos is None else next_pos
@@ -516,6 +518,55 @@ def _collect_tf_paths(target: pathlib.Path) -> list[pathlib.Path]:
   )
 
 
+def _is_literal_secret(expr: str) -> bool:
+  """Returns True for hardcoded string or heredoc password literals."""
+  stripped = expr.strip()
+  if stripped.startswith("<<"):
+    return True
+  return bool(_HCL_LITERAL_STR_RE.fullmatch(stripped))
+
+
+def _check_variable_and_local_secrets(
+    rel_path: str, hcl_text: str, errors: list[str]
+) -> None:
+  """Flags hardcoded password defaults in variable and locals blocks."""
+  for match in _NON_RESOURCE_BLOCK_RE.finditer(hcl_text):
+    var_name, is_locals = match.group(1), match.group(2)
+    body_start = match.end()
+    depth = 1
+    pos = body_start
+    while pos < len(hcl_text) and depth > 0:
+      next_pos = _advance_hcl_non_code(hcl_text, pos)
+      if next_pos is not None:
+        pos = next_pos
+        continue
+      ch = hcl_text[pos]
+      if ch == "{":
+        depth += 1
+      elif ch == "}":
+        depth -= 1
+      pos += 1
+    if depth != 0:
+      label = f'variable "{var_name}"' if var_name else "locals"
+      errors.append(f"{rel_path}: Unbalanced braces while parsing {label}.")
+      continue
+    top_attrs, _ = _parse_hcl_body_attrs(hcl_text[body_start : pos - 1])
+    if var_name and "password" in var_name.lower():
+      default_val = top_attrs.get("default")
+      if default_val is not None and _is_literal_secret(default_val):
+        errors.append(
+            f"{rel_path}: variable '{var_name}' hardcodes a literal default; "
+            "inject it via TF_VAR_* or Secret Manager."
+        )
+    elif is_locals:
+      for local_name, local_val in sorted(top_attrs.items()):
+        if "password" in local_name.lower() and _is_literal_secret(local_val):
+          errors.append(
+              f"{rel_path}: locals.{local_name} hardcodes a literal password; "
+              "inject it via TF_VAR_* or Secret Manager."
+          )
+
+
 def _check_tf_block(
     rel_path: str, block: ResourceBlock, errors: list[str], warnings: list[str]
 ) -> None:
@@ -544,10 +595,9 @@ def _check_tf_block(
         "nest it inside 'properties { ... }'."
     )
 
-  for line in block.raw_body.splitlines():
-    pw_match = _HCL_LITERAL_PW_RE.match(line)
-    if pw_match:
-      pw_attr = pw_match.group(1)
+  for key, val in sorted(block.all_scalar_attrs.items()):
+    pw_attr = key.rsplit(".", 1)[-1]
+    if pw_attr in _HCL_SENSITIVE_ATTRS and _is_literal_secret(val):
       errors.append(
           f"{rel_path}: {block.address} hardcodes a literal '{pw_attr}'; "
           "inject it via TF_VAR_* or Secret Manager."
@@ -606,6 +656,7 @@ def validate_hcl(
       errors.append(f"{rel}: {err}")
     for block in blocks:
       _check_tf_block(rel, block, errors, warnings)
+    _check_variable_and_local_secrets(rel, content, errors)
 
   fmt_status = "skipped"
   tf_bin = shutil.which("terraform") if run_fmt else None
@@ -690,12 +741,17 @@ def validate_day2_diff(
               and any(part in force_new for part in key.split(".")[1:])
           )
       )
+      if key.rsplit(".", 1)[-1] in _HCL_SENSITIVE_ATTRS:
+        disp_old = "<redacted>" if old_v is not None else None
+        disp_new = "<redacted>" if new_v is not None else None
+      else:
+        disp_old, disp_new = old_v, new_v
       if is_force_new:
         destructive.append({
             "resource": addr,
             "attribute": key,
-            "old_value": old_v,
-            "new_value": new_v,
+            "old_value": disp_old,
+            "new_value": disp_new,
             "severity": "CRITICAL_FORCE_NEW_REPLACE",
             "action": "-/+ destroy and recreate",
         })
@@ -703,8 +759,8 @@ def validate_day2_diff(
         safe_updates.append({
             "resource": addr,
             "attribute": key,
-            "old_value": old_v,
-            "new_value": new_v,
+            "old_value": disp_old,
+            "new_value": disp_new,
             "action": "~ update in-place",
         })
     if (
