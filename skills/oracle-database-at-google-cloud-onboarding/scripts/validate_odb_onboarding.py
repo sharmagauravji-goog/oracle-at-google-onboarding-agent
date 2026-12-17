@@ -53,6 +53,9 @@ _COMMON_MUTABLE_ATTRS: frozenset[str] = frozenset({
     "labels",
     "deletion_protection",
     "deletion_policy",
+    "depends_on",
+    "lifecycle.ignore_changes",
+    "lifecycle.prevent_destroy",
 })
 
 _EXADB_MUTABLE_PROPERTIES: frozenset[str] = frozenset({
@@ -123,7 +126,7 @@ _NESTED_PROPERTIES_ATTRS: dict[str, frozenset[str]] = {
 
 def _is_mutable_in_place(resource_type: str, key: str) -> bool:
   """Returns True only for verified in-place mutable attributes."""
-  if key in _COMMON_MUTABLE_ATTRS:
+  if key in _COMMON_MUTABLE_ATTRS or key.startswith("timeouts."):
     return True
   if resource_type == "google_oracle_database_exadb_vm_cluster":
     return key in _EXADB_MUTABLE_PROPERTIES or any(
