@@ -27,7 +27,7 @@ _RESOURCE_HEADER_RE = re.compile(
 _TFVARS_PW_RE = re.compile(
     r'(?i)^\s*[a-z0-9_]*(?:admin_password|db_password|password)[a-z0-9_]*\s*=\s*"[^"]+"'
 )
-_HCL_LITERAL_STR_RE = re.compile(r'^"(?!.*\$\{)[^"]*"$')
+_HCL_LITERAL_STR_RE = re.compile(r'^"(?:\\.|(?!\$\{)[^"\\])*"$')
 _HCL_IDENT_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_-]*")
 _HEREDOC_START_RE = re.compile(r"<<-?([A-Za-z_][A-Za-z0-9_-]*)\r?\n")
 _NON_RESOURCE_BLOCK_RE = re.compile(
@@ -49,12 +49,17 @@ _STATEFUL_RESOURCES: frozenset[str] = frozenset({
     "google_oracle_database_db_system",
 })
 
-_FORCE_NEW_PROPERTIES_RESOURCES: frozenset[str] = frozenset({
-    "google_oracle_database_autonomous_database",
-    "google_oracle_database_cloud_exadata_infrastructure",
-    "google_oracle_database_cloud_vm_cluster",
-    "google_oracle_database_exascale_db_storage_vault",
-    "google_oracle_database_db_system",
+_COMMON_MUTABLE_ATTRS: frozenset[str] = frozenset({
+    "labels",
+    "deletion_protection",
+    "deletion_policy",
+})
+
+_EXADB_MUTABLE_PROPERTIES: frozenset[str] = frozenset({
+    "properties.node_count",
+    "properties.vm_file_system_storage",
+    "properties.data_collection_options",
+    "properties.time_zone",
 })
 
 _NESTED_PROPERTIES_ATTRS: dict[str, frozenset[str]] = {
@@ -115,123 +120,16 @@ _NESTED_PROPERTIES_ATTRS: dict[str, frozenset[str]] = {
     }),
 }
 
-_FORCE_NEW_ATTRS: dict[str, frozenset[str]] = {
-    "google_oracle_database_odb_network": frozenset({
-        "odb_network_id",
-        "network",
-        "location",
-        "gcp_oracle_zone",
-        "project",
-    }),
-    "google_oracle_database_odb_subnet": frozenset({
-        "odb_subnet_id",
-        "odbnetwork",
-        "cidr_range",
-        "purpose",
-        "location",
-        "project",
-    }),
-    "google_oracle_database_autonomous_database": frozenset({
-        "autonomous_database_id",
-        "database",
-        "odb_network",
-        "odb_subnet",
-        "cidr",
-        "admin_password",
-        "compute_count",
-        "data_storage_size_tb",
-        "data_storage_size_gb",
-        "db_version",
-        "db_workload",
-        "license_type",
-        "is_auto_scaling_enabled",
-        "mtls_connection_required",
-        "operations_insights_state",
-        "backup_retention_period_days",
-        "location",
-        "project",
-    }),
-    "google_oracle_database_cloud_exadata_infrastructure": frozenset({
-        "cloud_exadata_infrastructure_id",
-        "gcp_oracle_zone",
-        "location",
-        "project",
-        "shape",
-        "compute_count",
-        "storage_count",
-        "maintenance_window",
-    }),
-    "google_oracle_database_cloud_vm_cluster": frozenset({
-        "cloud_vm_cluster_id",
-        "exadata_infrastructure",
-        "odb_network",
-        "odb_subnet",
-        "backup_odb_subnet",
-        "gi_version",
-        "cpu_core_count",
-        "data_storage_size_tb",
-        "db_node_storage_size_gb",
-        "memory_size_gb",
-        "license_type",
-        "ssh_public_keys",
-        "hostname_prefix",
-        "diagnostics_data_collection_options",
-        "diagnostics_events_enabled",
-        "health_monitoring_enabled",
-        "incident_logs_enabled",
-        "location",
-        "project",
-    }),
-    "google_oracle_database_exascale_db_storage_vault": frozenset({
-        "exascale_db_storage_vault_id",
-        "gcp_oracle_zone",
-        "location",
-        "project",
-        "additional_flash_cache_percent",
-        "exascale_db_storage_details",
-    }),
-    "google_oracle_database_exadb_vm_cluster": frozenset({
-        "exadb_vm_cluster_id",
-        "display_name",
-        "odb_network",
-        "odb_subnet",
-        "backup_odb_subnet",
-        "exascale_db_storage_vault",
-        "grid_image_id",
-        "shape_attribute",
-        "hostname_prefix",
-        "cluster_name",
-        "license_model",
-        "scan_listener_port_tcp",
-        "enabled_ecpu_count_per_node",
-        "additional_ecpu_count_per_node",
-        "ssh_public_keys",
-        "location",
-        "project",
-    }),
-    "google_oracle_database_db_system": frozenset({
-        "db_system_id",
-        "gcp_oracle_zone",
-        "odb_network",
-        "odb_subnet",
-        "admin_password",
-        "tde_wallet_password",
-        "shape",
-        "compute_count",
-        "compute_model",
-        "initial_data_storage_size_gb",
-        "database_edition",
-        "license_model",
-        "node_count",
-        "storage_management",
-        "ssh_public_keys",
-        "hostname_prefix",
-        "memory_size_gb",
-        "data_collection_options",
-        "location",
-        "project",
-    }),
-}
+
+def _is_mutable_in_place(resource_type: str, key: str) -> bool:
+  """Returns True only for verified in-place mutable attributes."""
+  if key in _COMMON_MUTABLE_ATTRS:
+    return True
+  if resource_type == "google_oracle_database_exadb_vm_cluster":
+    return key in _EXADB_MUTABLE_PROPERTIES or any(
+        key.startswith(f"{prefix}.") for prefix in _EXADB_MUTABLE_PROPERTIES
+    )
+  return False
 
 
 @dataclasses.dataclass(frozen=True)
@@ -403,35 +301,63 @@ def _parse_hcl_body_attrs(body: str) -> tuple[dict[str, str], dict[str, str]]:
   return top_attrs, all_attrs
 
 
+def _iter_hcl_code_blocks(
+    hcl_text: str, header_re: re.Pattern[str]
+) -> tuple[list[tuple[re.Match[str], str]], list[re.Match[str]]]:
+  """Scans HCL outside comments/strings/heredocs for brace-balanced blocks."""
+  found: list[tuple[re.Match[str], str]] = []
+  unbalanced: list[re.Match[str]] = []
+  pos = 0
+  n = len(hcl_text)
+  while pos < n:
+    next_pos = _advance_hcl_non_code(hcl_text, pos)
+    if next_pos is not None:
+      pos = next_pos
+      continue
+    at_boundary = pos == 0 or not (
+        hcl_text[pos - 1].isalnum() or hcl_text[pos - 1] in "_-"
+    )
+    match = header_re.match(hcl_text, pos) if at_boundary else None
+    if not match:
+      pos += 1
+      continue
+    body_start = match.end()
+    depth = 1
+    scan = body_start
+    while scan < n and depth > 0:
+      skip = _advance_hcl_non_code(hcl_text, scan)
+      if skip is not None:
+        scan = skip
+        continue
+      ch = hcl_text[scan]
+      if ch == "{":
+        depth += 1
+      elif ch == "}":
+        depth -= 1
+      scan += 1
+    if depth != 0:
+      unbalanced.append(match)
+      pos = scan
+      continue
+    found.append((match, hcl_text[body_start : scan - 1]))
+    pos = scan
+  return found, unbalanced
+
+
 def _extract_resource_blocks(
     hcl_text: str,
 ) -> tuple[list[ResourceBlock], list[str]]:
   """Extracts brace-balanced Terraform resource blocks and any parse errors."""
   blocks: list[ResourceBlock] = []
   parse_errors: list[str] = []
-  for match in _RESOURCE_HEADER_RE.finditer(hcl_text):
+  matches, unbalanced = _iter_hcl_code_blocks(hcl_text, _RESOURCE_HEADER_RE)
+  for match in unbalanced:
     r_type, r_name = match.group(1), match.group(2)
-    body_start = match.end()
-    depth = 1
-    pos = body_start
-    while pos < len(hcl_text) and depth > 0:
-      next_pos = _advance_hcl_non_code(hcl_text, pos)
-      if next_pos is not None:
-        pos = next_pos
-        continue
-      ch = hcl_text[pos]
-      if ch == "{":
-        depth += 1
-      elif ch == "}":
-        depth -= 1
-      pos += 1
-    if depth != 0:
-      parse_errors.append(
-          f"Unbalanced braces while parsing resource '{r_type}.{r_name}'."
-      )
-      continue
-
-    body = hcl_text[body_start : pos - 1]
+    parse_errors.append(
+        f"Unbalanced braces while parsing resource '{r_type}.{r_name}'."
+    )
+  for match, body in matches:
+    r_type, r_name = match.group(1), match.group(2)
     top_attrs, all_attrs = _parse_hcl_body_attrs(body)
     blocks.append(
         ResourceBlock(
@@ -530,27 +456,14 @@ def _check_variable_and_local_secrets(
     rel_path: str, hcl_text: str, errors: list[str]
 ) -> None:
   """Flags hardcoded password defaults in variable and locals blocks."""
-  for match in _NON_RESOURCE_BLOCK_RE.finditer(hcl_text):
+  matches, unbalanced = _iter_hcl_code_blocks(hcl_text, _NON_RESOURCE_BLOCK_RE)
+  for match in unbalanced:
+    var_name = match.group(1)
+    label = f'variable "{var_name}"' if var_name else "locals"
+    errors.append(f"{rel_path}: Unbalanced braces while parsing {label}.")
+  for match, body in matches:
     var_name, is_locals = match.group(1), match.group(2)
-    body_start = match.end()
-    depth = 1
-    pos = body_start
-    while pos < len(hcl_text) and depth > 0:
-      next_pos = _advance_hcl_non_code(hcl_text, pos)
-      if next_pos is not None:
-        pos = next_pos
-        continue
-      ch = hcl_text[pos]
-      if ch == "{":
-        depth += 1
-      elif ch == "}":
-        depth -= 1
-      pos += 1
-    if depth != 0:
-      label = f'variable "{var_name}"' if var_name else "locals"
-      errors.append(f"{rel_path}: Unbalanced braces while parsing {label}.")
-      continue
-    top_attrs, _ = _parse_hcl_body_attrs(hcl_text[body_start : pos - 1])
+    top_attrs, _ = _parse_hcl_body_attrs(body)
     if var_name and "password" in var_name.lower():
       default_val = top_attrs.get("default")
       if default_val is not None and _is_literal_secret(default_val):
@@ -721,7 +634,6 @@ def validate_day2_diff(
       })
       continue
     after = after_map[addr]
-    force_new = _FORCE_NEW_ATTRS.get(before.resource_type, frozenset())
     all_keys = sorted(
         set(before.all_scalar_attrs) | set(after.all_scalar_attrs)
     )
@@ -730,17 +642,7 @@ def validate_day2_diff(
       new_v = after.all_scalar_attrs.get(key)
       if old_v == new_v:
         continue
-      is_force_new = (
-          key in force_new
-          or (
-              key.startswith("properties.")
-              and before.resource_type in _FORCE_NEW_PROPERTIES_RESOURCES
-          )
-          or (
-              key.startswith("properties.")
-              and any(part in force_new for part in key.split(".")[1:])
-          )
-      )
+      is_force_new = not _is_mutable_in_place(before.resource_type, key)
       if key.rsplit(".", 1)[-1] in _HCL_SENSITIVE_ATTRS:
         disp_old = "<redacted>" if old_v is not None else None
         disp_new = "<redacted>" if new_v is not None else None
