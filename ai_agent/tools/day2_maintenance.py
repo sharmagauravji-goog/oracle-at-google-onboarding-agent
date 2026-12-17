@@ -96,6 +96,7 @@ IMMUTABLE_FORCE_NEW_ATTRIBUTES: dict[str, list[str]] = {
     ],
     "google_oracle_database_exadb_vm_cluster": [
         "exadb_vm_cluster_id",
+        "display_name",
         "odb_network",
         "odb_subnet",
         "backup_odb_subnet",
@@ -103,6 +104,9 @@ IMMUTABLE_FORCE_NEW_ATTRIBUTES: dict[str, list[str]] = {
         "grid_image_id",
         "shape_attribute",
         "hostname_prefix",
+        "cluster_name",
+        "license_model",
+        "scan_listener_port_tcp",
         "enabled_ecpu_count_per_node",
         "additional_ecpu_count_per_node",
         "ssh_public_keys",

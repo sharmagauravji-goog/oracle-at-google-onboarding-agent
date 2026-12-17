@@ -47,6 +47,14 @@ _STATEFUL_RESOURCES: frozenset[str] = frozenset({
     "google_oracle_database_db_system",
 })
 
+_FORCE_NEW_PROPERTIES_RESOURCES: frozenset[str] = frozenset({
+    "google_oracle_database_autonomous_database",
+    "google_oracle_database_cloud_exadata_infrastructure",
+    "google_oracle_database_cloud_vm_cluster",
+    "google_oracle_database_exascale_db_storage_vault",
+    "google_oracle_database_db_system",
+})
+
 _NESTED_PROPERTIES_ATTRS: dict[str, frozenset[str]] = {
     "google_oracle_database_autonomous_database": frozenset({
         "compute_count",
@@ -182,6 +190,7 @@ _FORCE_NEW_ATTRS: dict[str, frozenset[str]] = {
     }),
     "google_oracle_database_exadb_vm_cluster": frozenset({
         "exadb_vm_cluster_id",
+        "display_name",
         "odb_network",
         "odb_subnet",
         "backup_odb_subnet",
@@ -189,6 +198,9 @@ _FORCE_NEW_ATTRS: dict[str, frozenset[str]] = {
         "grid_image_id",
         "shape_attribute",
         "hostname_prefix",
+        "cluster_name",
+        "license_model",
+        "scan_listener_port_tcp",
         "enabled_ecpu_count_per_node",
         "additional_ecpu_count_per_node",
         "ssh_public_keys",
@@ -201,6 +213,7 @@ _FORCE_NEW_ATTRS: dict[str, frozenset[str]] = {
         "odb_network",
         "odb_subnet",
         "admin_password",
+        "tde_wallet_password",
         "shape",
         "compute_count",
         "compute_model",
@@ -666,9 +679,16 @@ def validate_day2_diff(
       new_v = after.all_scalar_attrs.get(key)
       if old_v == new_v:
         continue
-      is_force_new = key in force_new or (
-          key.startswith("properties.")
-          and any(part in force_new for part in key.split(".")[1:])
+      is_force_new = (
+          key in force_new
+          or (
+              key.startswith("properties.")
+              and before.resource_type in _FORCE_NEW_PROPERTIES_RESOURCES
+          )
+          or (
+              key.startswith("properties.")
+              and any(part in force_new for part in key.split(".")[1:])
+          )
       )
       if is_force_new:
         destructive.append({
