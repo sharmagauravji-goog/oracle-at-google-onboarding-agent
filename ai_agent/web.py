@@ -421,12 +421,12 @@ def main() -> None:
                 "Validate the HCL and save it to ./output/adb-prod."
             )
         if q_cols[3].button(
-            "Day-2: Simulate Online ECPU Scaling vs ForceNew",
+            "Day-2: Check Safe In-Place Updates vs ForceNew",
             width="stretch",
         ):
             prompt_to_run = (
                 "Simulate scaling Autonomous Database compute_count from 4 to 12 ECPUs and storage from 1 TB to 4 TB "
-                "in-place, and explain which attributes are ForceNew hazards."
+                "and explain which attributes are ForceNew hazards vs. safe in-place updates."
             )
 
         for m_idx, msg in enumerate(st.session_state.messages):
@@ -965,8 +965,9 @@ def main() -> None:
     with tab_day2:
         st.subheader("Interactive Day-2 What-If Scaling Simulator & `ForceNew` Guard")
         st.caption(
-            "Simulate Day-2 ECPU/OCPU and storage scaling sliders alongside what-if mutations of immutable `ForceNew` "
-            "attributes (`cidr_range`, `gcp_oracle_zone`, `database`) before touching production `.tf` files."
+            "Simulate Day-2 changes to verify safe in-place attributes (`labels`, `deletion_protection`, "
+            "Exascale `node_count`) vs. immutable `ForceNew` attributes (including `properties` sizing fields "
+            "on `autonomous_database`/`cloud_vm_cluster`, `cidr_range`, `gcp_oracle_zone`, `database`)."
         )
 
         sim_c1, sim_c2, sim_c3 = st.columns(3)
@@ -981,7 +982,7 @@ def main() -> None:
             cur_cpus = st.slider("Current ECPU / OCPU Cores", min_value=2, max_value=64, value=4, step=2, key="cur_cpus")
             cur_tb = st.slider("Current Storage (TB)", min_value=1, max_value=32, value=1, step=1, key="cur_tb")
         with sim_c2:
-            st.markdown("##### 2. Proposed Safe Online Scaling (`~ update in-place`)")
+            st.markdown("##### 2. Proposed Sizing & Safety Controls (checked for `ForceNew`)")
             prop_cpus = st.slider("Proposed ECPU / OCPU Cores", min_value=2, max_value=128, value=8, step=2, key="prop_cpus")
             prop_tb = st.slider("Proposed Storage (TB)", min_value=1, max_value=64, value=2, step=1, key="prop_tb")
             prop_auto = st.checkbox("Enable Auto-Scaling (`is_auto_scaling_enabled`)", value=True, key="prop_auto")

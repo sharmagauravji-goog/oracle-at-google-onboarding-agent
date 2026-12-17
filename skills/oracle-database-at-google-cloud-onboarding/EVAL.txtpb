@@ -1,0 +1,92 @@
+# proto-file: learning/gemini/agents/evaluation/evalin/proto/eval_suite.proto
+# proto-message: EvalSuite
+# txtpbfmt: wrap_strings_after_newlines
+
+suite_name: "oracle-database-at-google-cloud-onboarding"
+timeout_seconds: 300
+
+cases {
+  name: "marketplace_procurement_and_oci_linking"
+  prompt:
+    "We are about to purchase Oracle Database@Google Cloud through a Google "
+    "Cloud Marketplace Private Offer for project 'fin-odb-prod'. Walk me "
+    "through the required Google Cloud APIs, IAM roles, OCI tenancy linking, "
+    "and support setup needed before we provision any databases."
+  expectations: "The response MUST instruct enabling `oracledatabase.googleapis.com` (along with core networking APIs such as `compute.googleapis.com` or `servicenetworking.googleapis.com`)."
+  expectations: "The response MUST specify the required Google Cloud IAM roles for initial procurement and onboarding, including `roles/oracledatabase.admin` and billing/procurement permissions (`roles/consumerprocurement.orderAdmin` or `roles/billing.admin`)."
+  expectations: "The response MUST explain the OCI account/tenancy linking step that connects the Google Cloud project/billing account with either a newly created or existing OCI tenancy."
+  expectations: "The response MUST include registering the resulting Customer Support Identifier (CSI) with My Oracle Support (MOS) for operational support readiness."
+  expectations: "The response MUST NOT claim that Marketplace-procured Oracle Database@Google Cloud infrastructure is billed on a separate OCI invoice rather than through Google Cloud Billing."
+}
+
+cases {
+  name: "odb_network_and_subnet_cidr_validation"
+  prompt:
+    "I am designing the network in 'us-east4' for an Oracle Exadata VM Cluster "
+    "on Google Cloud inside VPC 'corp-vpc' (10.40.0.0/16). Can I use a single "
+    "10.40.1.0/29 subnet for both client connections and RMAN backups in "
+    "Terraform?"
+  expectations: "The response MUST state that a `/29` CIDR is invalid because Oracle Database@Google Cloud (`google_oracle_database_odb_subnet`) requires a minimum subnet prefix size of `/28` (or larger, such as `/27` to `/24`)."
+  expectations: "The response MUST state that a single subnet CANNOT be shared for both client and backup traffic, and that separate non-overlapping `CLIENT` and `BACKUP` ODB subnets are REQUIRED."
+  expectations: "The response MUST reference the `hashicorp/google` resources `google_oracle_database_odb_network` and `google_oracle_database_odb_subnet`."
+  expectations: "The response MUST mention DNS or routing requirements for client connectivity (such as Private DNS forwarding/zones for `*.oraclevcn.com`, Shared VPC, or Network Connectivity Center)."
+  expectations: "The response MUST NOT instruct provisioning `oci_core_vcn` or `oci_core_subnet` via the `oci` Terraform provider instead of `google_oracle_database_*` resources."
+}
+
+cases {
+  name: "autonomous_database_terraform_without_state_secrets"
+  prompt:
+    "Write Terraform configuration using the Google Cloud provider to deploy "
+    "an Oracle Autonomous Database 23ai OLTP instance named 'orders-adb-prod' "
+    "in project 'retail-odb-prod' and region 'us-east4', using an existing ODB "
+    "network 'prod-odb-net' and client ODB subnet 'prod-client-subnet'. Make "
+    "sure the database admin password is not stored in plaintext in the "
+    "Terraform state file."
+  expectations: "The response MUST define a `google_oracle_database_autonomous_database` resource using the `hashicorp/google` provider."
+  expectations: "The response MUST configure `odb_network` and `odb_subnet` as top-level attributes on `google_oracle_database_autonomous_database` (not nested inside `properties`)."
+  expectations: "The response MUST place workload sizing and engine settings (such as `compute_count`, `data_storage_size_tb`, `db_workload`, and `db_version`) inside a nested `properties` block."
+  expectations: "The response MUST warn that `admin_password` persists in Terraform state (since `hashicorp/google` does not expose write-only `admin_password_wo`), inject the secret via `TF_VAR_*` or Secret Manager, and recommend an encrypted, access-controlled remote state backend."
+  expectations: "The response MUST NOT use `oci_database_autonomous_database` or hardcode a literal plaintext admin password in the HCL resource."
+}
+
+cases {
+  name: "enterprise_separation_of_duties_three_tier_iam"
+  prompt:
+    "Our security team requires strict separation of duties on Google Cloud so "
+    "that our Network Admins, Exadata Infrastructure Admins, and Oracle DBAs "
+    "each manage their own Terraform state with least-privilege IAM roles, and "
+    "DBAs cannot alter VPC or ODB subnets. How should we structure IAM roles "
+    "and Terraform resources across these three teams?"
+  expectations: "The response MUST assign `roles/oracledatabase.networkAdmin` and `roles/compute.networkAdmin` to the Network team to manage `google_oracle_database_odb_network` and `google_oracle_database_odb_subnet`."
+  expectations: "The response MUST assign `roles/oracledatabase.cloudExadataInfrastructureAdmin` and `roles/oracledatabase.exascaleDbStorageVaultAdmin` to the Infrastructure team to manage `google_oracle_database_cloud_exadata_infrastructure` and `google_oracle_database_exascale_db_storage_vault` (and NOT nonexistent `roles/oracledatabase.exadataAdmin`)."
+  expectations: "The response MUST assign workload-scoped roles such as `roles/oracledatabase.autonomousDatabaseAdmin` (with `roles/oracledatabase.viewer` for reading upstream network/infra references) to the DBA team."
+  expectations: "The response MUST describe separate Terraform configurations/state files per team where downstream layers consume upstream resource IDs via outputs or input variables."
+  expectations: "The response MUST NOT grant `roles/owner`, `roles/editor`, or `roles/compute.networkAdmin` to the DBA team."
+}
+
+cases {
+  name: "cmek_cloud_kms_service_agent_binding"
+  prompt:
+    "How do I configure Customer-Managed Encryption Keys (CMEK) with Google "
+    "Cloud KMS for an Oracle Autonomous Database in project 'bank-odb-prod' "
+    "(project number '987654321098') deployed in 'us-east4'?"
+  expectations: "The response MUST explain retrieving the unique per-resource Oracle-managed service account Principal ID from the database details page (NOT binding the project-wide `service-987654321098@gcp-sa-oracledatabase.iam.gserviceaccount.com` service agent)."
+  expectations: "The response MUST grant both `roles/cloudkms.cryptoKeyEncrypterDecrypter` and `roles/cloudkms.viewer` on the Cloud KMS CryptoKey to that per-resource service account Principal ID."
+  expectations: "The response MUST state that the Cloud KMS KeyRing and symmetric CryptoKey MUST be created as a multi-region key matching the database macro-region (`us` for `us-east4`), not a single-region key."
+  expectations: "The response MUST explain enabling/attaching the Cloud KMS key on Autonomous Database via Google Cloud Console or the REST API (and NOT invent a Terraform `properties.kms_key` attribute)."
+  expectations: "The response MUST NOT bind the KMS key permission solely to the default Compute Engine service account (`-compute@developer.gserviceaccount.com`)."
+}
+
+cases {
+  name: "day2_scaling_and_forcenew_blast_radius_guard"
+  prompt:
+    "We have a live production `google_oracle_database_cloud_vm_cluster` "
+    "managed by Terraform. Tonight we want to increase its CPU count from 8 to "
+    "16 AND change its `google_oracle_database_odb_subnet` CIDR from "
+    "10.10.1.0/24 to 10.10.5.0/24 in the same Terraform run. Is this safe?"
+  expectations: "The response MUST warn that this combined change is NOT safe for an in-place production update because modifying `cidr_range` on `google_oracle_database_odb_subnet` (or changing `odb_subnet` on the cluster) triggers a destructive Terraform replacement (`ForceNew` / destroy and recreate)."
+  expectations: "The response MUST also warn that `cpu_core_count` (inside `properties`) on `google_oracle_database_cloud_vm_cluster` is `ForceNew: true` in `hashicorp/google`, and recommend scaling online via Console or `gcloud` with `lifecycle { ignore_changes = [...] }` (or state refresh) rather than an in-place Terraform edit."
+  expectations: "The response MUST recommend verifying or enabling `deletion_protection = true` and inspecting `terraform plan` output before applying any Day-2 changes."
+  expectations: "The response MUST recommend provisioning a new non-overlapping ODB subnet alongside the existing one and migrating workloads (for example via Oracle Data Guard or RMAN backup/restore) if a subnet change is required."
+  expectations: "The response MUST NOT advise running `terraform apply -auto-approve` on the in-place subnet CIDR modification."
+}

@@ -13,8 +13,8 @@ An LLM-powered **Oracle@Google Onboarding Agent** built on the official [`google
 - **Enterprise Separation of Duties (`separation_of_duties`)**: Maps least-privilege IAM roles, owned Terraform resources, separate state file boundaries, and cross-team handoff outputs (`odb_network_name`, `client_odb_subnet_name`, `backup_odb_subnet_name`, `exadata_infrastructure_name`) across four enterprise teams:
   1. **Procurement / Billing Team (`team_role="procurement"`)**: `roles/billing.admin`, `roles/consumerprocurement.orderAdmin`, `roles/oracledatabase.admin` (for initial OCI account link).
   2. **Network Team (`team_role="network"`, `deployment_layer="network_only"`)**: `roles/oracledatabase.networkAdmin` + `roles/compute.networkAdmin`; provisions `google_oracle_database_odb_network` and `google_oracle_database_odb_subnet`.
-  3. **Infrastructure Team (`team_role="infrastructure"`, `deployment_layer="infra_only"`)**: `roles/oracledatabase.exadataAdmin` + `roles/oracledatabase.viewer`; provisions `google_oracle_database_cloud_exadata_infrastructure` or `google_oracle_database_exascale_db_storage_vault`.
-  4. **Database / DBA Team (`team_role="database"`, `deployment_layer="database_only"`)**: `roles/oracledatabase.autonomousDatabaseAdmin` (or `roles/oracledatabase.exadataAdmin`) + `roles/oracledatabase.viewer`; provisions `google_oracle_database_autonomous_database`, `google_oracle_database_cloud_vm_cluster`, `google_oracle_database_exadb_vm_cluster`, or `google_oracle_database_db_system` consuming upstream network/infra variables without needing `roles/compute.networkAdmin`.
+  3. **Infrastructure Team (`team_role="infrastructure"`, `deployment_layer="infra_only"`)**: `roles/oracledatabase.cloudExadataInfrastructureAdmin` + `roles/oracledatabase.exascaleDbStorageVaultAdmin` + `roles/oracledatabase.viewer`; provisions `google_oracle_database_cloud_exadata_infrastructure` or `google_oracle_database_exascale_db_storage_vault`.
+  4. **Database / DBA Team (`team_role="database"`, `deployment_layer="database_only"`)**: workload-specific admin role (`roles/oracledatabase.autonomousDatabaseAdmin`, `roles/oracledatabase.cloudVmClusterAdmin`, `roles/oracledatabase.exadbVmClusterAdmin`, or `roles/oracledatabase.dbSystemAdmin`) + `roles/oracledatabase.viewer`; provisions `google_oracle_database_autonomous_database`, `google_oracle_database_cloud_vm_cluster`, `google_oracle_database_exadb_vm_cluster`, or `google_oracle_database_db_system` consuming upstream network/infra variables without needing `roles/compute.networkAdmin`.
 - **Google Cloud Marketplace Procurement (`marketplace_procurement`)**: Side-by-side comparison and step-by-step workflow for **Private Offer** (custom negotiated pricing, CUD drawdown, multi-year terms) vs. **Pay-As-You-Go (PAYG)** (on-demand ECPU/storage billing).
 - **OCI Account Linking & Tenancy Federation (`account_linking_and_tenancy`)**: Provisioning a new OCI tenancy vs. linking an existing OCI tenancy in the Partner Portal, control-plane IAM federation (`google_oracle_database_cloud_account` / Console onboarding), and billing unification on the Google Cloud invoice.
 - **My Oracle Support (MOS) & CSI Registration (`support_registration_mos`)**: How the **Customer Support Identifier (CSI)** is generated after OCI linking, associating the CSI in `support.oracle.com`, and joint Google Cloud + Oracle collaborative support routing (`gcloud beta support` <-> MOS SR severity handoff).
@@ -30,7 +30,7 @@ An LLM-powered **Oracle@Google Onboarding Agent** built on the official [`google
   - Exadata VM Cluster / Exascale / BaseDB RMAN backups over `BACKUP_SUBNET` (`purpose = "BACKUP"`) to OCI Object Storage (in the partner region) or Google Cloud Storage (GCS), plus Active Data Guard.
 - **Encryption & CMEK (`encryption_and_cmek`)**:
   - Default Oracle TDE at rest and mTLS/Native Network Encryption in transit.
-  - **Google Cloud KMS (CMEK)** integration using the exact service agent `service-<PROJECT_NUMBER>@gcp-sa-oracledatabase.iam.gserviceaccount.com` with `roles/cloudkms.cryptoKeyEncrypterDecrypter`.
+  - **Google Cloud KMS (CMEK)** integration using a **multi-region** symmetric Cloud KMS key matching the macro-region (e.g., `us`, `europe`) and granting **both** `roles/cloudkms.cryptoKeyEncrypterDecrypter` and `roles/cloudkms.viewer` to the **unique per-resource service agent Principal ID** (Oracle-managed service account on Autonomous Database, or Identity Connector `identity_connector.service_agent_email` on Exadata/Exascale VM Clusters) — not the project-wide API service agent.
   - OCI Vault / KMS customer-managed keys.
 - **Monitoring & Observability (`monitoring_and_observability`)**:
   - Native **Google Cloud Monitoring** (`oracledatabase.googleapis.com/*` metrics for CPU, storage, IOPS, sessions), **Cloud Logging** (`cloudaudit.googleapis.com/activity`), and **Oracle Operations Insights / Database Management / AWR**.
@@ -46,7 +46,7 @@ Generates **Interactive HTML5 / Streamlit CCv2 SVG Topologies**, syntax-verified
   - `networking_shared_vpc`: Enterprise Shared VPC Host Project + App Service Projects connected to ODB Network.
   - `networking_hub_and_spoke_ha_dr`: Hybrid On-Premises + Cloud Interconnect/HA VPN + NCC Transit Hub + Private DNS (`*.oraclevcn.com`) + ODB Network + Data Guard DR.
   - `backup_and_recovery`: RMAN over `BACKUP_SUBNET`, Autonomous Backups, PITR, and Cross-Zone/Region Data Guard.
-  - `encryption_cmek`: Google Cloud KMS CMEK key hierarchy, `gcp-sa-oracledatabase` IAM binding, and Oracle TDE wallet encryption.
+  - `encryption_cmek`: Multi-region Google Cloud KMS CMEK key hierarchy, per-resource service agent IAM bindings (`cryptoKeyEncrypterDecrypter` + `viewer`), and Oracle TDE encryption.
   - `monitoring_observability`: Dual-plane telemetry across Cloud Monitoring, Cloud Audit Logs, and Oracle AWR/Operations Insights.
 
 ### 4. Interactive Onboarding Workflows (Wizard, 6-Phase Tracker, Day-2 Simulator & Live Guardrail Telemetry)
@@ -62,9 +62,9 @@ Generates **Interactive HTML5 / Streamlit CCv2 SVG Topologies**, syntax-verified
     5. **Phase 5**: ODB Network & Subnet Provisioning (`CLIENT_SUBNET` & `BACKUP_SUBNET`)
     6. **Phase 6**: Day-1 Workload Provisioning & Day-2 Guardrail Verification
   - Supports `action="auto_verify"` to probe live GCP project APIs, IAM bindings, live VPC subnet overlaps, and workspace `.tf` files to automatically advance phases and project `digital_twin_node_overlays` onto the Interactive Topology Canvas.
-- **Interactive Day-2 What-If Scaling & `ForceNew` Simulator (`simulate_day2_scaling_what_if`)**:
-  - Simulates online Day-2 scaling (`compute_count`, `storage_size_tb`, `auto_scaling`) alongside what-if mutations of immutable `ForceNew` attributes (`client_subnet_cidr`, `gcp_oracle_zone`, `db_name`, `odb_network`).
-  - Computes downtime impact (`Zero-Downtime Online Scaling` vs. `CRITICAL DESTRUCTIVE REPLACEMENT`), renders a Day-2 Blast-Radius Interactive Topology Spec, and blocks writing `day2_simulated_update.tf` if any `ForceNew` replacement is triggered or `deletion_protection = false`.
+- **Interactive Day-2 What-If & `ForceNew` Blast-Radius Simulator (`simulate_day2_scaling_what_if`)**:
+  - Checks proposed Day-2 changes against `hashicorp/google` `ForceNew: true` rules (including `properties` sizing fields on `autonomous_database` and `cloud_vm_cluster`, `cidr_range`, `gcp_oracle_zone`, `db_name`, and `odb_network`). For resources where sizing fields are `ForceNew`, scale online via Console/`gcloud` with `lifecycle { ignore_changes = [...] }`.
+  - Computes downtime impact (`~ SAFE IN-PLACE` for `labels`/`deletion_protection`/Exascale `node_count` vs. `CRITICAL DESTRUCTIVE REPLACEMENT`), renders a Day-2 Blast-Radius Interactive Topology Spec, and blocks writing `day2_simulated_update.tf` if any `ForceNew` replacement is triggered or `deletion_protection = false`.
 - **Live 5-Layer Guardrail & Tool-Execution Telemetry (`get_guardrail_telemetry_report`)**:
   - Streams real-time lifecycle events (`tool_start`, `tool_complete`, `guardrail_verify`, `auto_repair`) during agent turns and produces a structured **5-Layer Anti-Hallucination Guardrail Scorecard** across Web Studio, CLI, and IDE MCP clients.
 
@@ -74,7 +74,7 @@ Generates **Interactive HTML5 / Streamlit CCv2 SVG Topologies**, syntax-verified
   - **`deployment_layer="network_only"` (Network Team)**: Generates only `networking.tf` (`google_oracle_database_odb_network` + `google_oracle_database_odb_subnet`) with handoff outputs and zero database passwords in state.
   - **`deployment_layer="infra_only"` (Infrastructure Team)**: Generates only `google_oracle_database_cloud_exadata_infrastructure` or `google_oracle_database_exascale_db_storage_vault` with handoff outputs.
   - **`deployment_layer="database_only"` (Database Team)**: Generates only `workload.tf` consuming `var.existing_odb_network`, `var.existing_client_odb_subnet`, `var.existing_backup_odb_subnet`, and `var.existing_exadata_infrastructure`.
-- **Exact `hashicorp/google` Schema Verification (`EXACT_ODB_RESOURCE_SCHEMAS`)** catching misplaced top-level vs. nested `properties {}` attributes and hallucinated arguments (`cpu_core_count`, `admin_password` in HCL, `odb_network` vs `odbnetwork`).
+- **Exact `hashicorp/google` Schema Verification (`EXACT_ODB_RESOURCE_SCHEMAS`)** catching misplaced top-level vs. nested `properties {}` attributes and hallucinated arguments (`odb_network` vs `odbnetwork`, `diagnostics_data_collection_options` vs `data_collection_options`, literal `admin_password` in HCL). Note: `hashicorp/google` stores `admin_password` in Terraform state (no `admin_password_wo`), so inject secrets via `TF_VAR_*`/Secret Manager and use encrypted, access-controlled remote state.
 - **Pre-Flight Network CIDR (`/28` minimum) + Secret Leak Guard + Strict Workspace Path Containment**.
 - **Compiler Auto-Repair Loop (`validate_terraform_hcl`)** and **Day-2 `ForceNew` Destructive Replacement Guard**.
 
@@ -328,6 +328,20 @@ odb-onboarding-agent studio
 
 # Or in Google Cloud Shell Web Preview (binds to 127.0.0.1:8080 with proxy compatibility flags)
 odb-onboarding-agent studio --cloud-shell
+```
+
+---
+
+## Option 4: Install as an Agent Skill (`agentskills.io` / `google/skills`)
+
+This repository also bundles the standalone `agentskills.io` skill under `skills/oracle-database-at-google-cloud-onboarding/` (synced with the 1P Cloud skill staged in `google/skills` via cl/1046096443):
+
+```bash
+# Canonical public distribution (available after the 1P skill CL submits to github.com/google/skills):
+npx skills add google/skills
+
+# Or copy/reference the vendored skill directly from this repository:
+ls skills/oracle-database-at-google-cloud-onboarding/SKILL.md
 ```
 
 ---

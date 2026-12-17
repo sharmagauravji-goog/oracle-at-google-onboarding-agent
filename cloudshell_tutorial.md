@@ -103,9 +103,9 @@ Then click **Web Preview -> Preview on port 8080** in the Cloud Shell toolbar (p
 
 ---
 
-## Step 7: Simulate Day-2 Scaling & Guard Against `ForceNew` Replacements
+## Step 7: Guard Against `ForceNew` Replacements on Day-2 Changes
 
-Simulate scaling ECPUs and storage online vs. mutating immutable `ForceNew` attributes (`client_subnet_cidr`, `gcp_oracle_zone`):
+Inspect your proposed changes (note: in `hashicorp/google`, `properties` sizing attributes on `autonomous_database` and `cloud_vm_cluster` as well as `cidr_range` and `gcp_oracle_zone` are `ForceNew: true` — use Console/`gcloud` with `lifecycle { ignore_changes = [...] }` for online scaling):
 
 ```bash
 odb-onboarding-agent simulate-day2 \
@@ -136,6 +136,6 @@ odb-onboarding-agent chat
 Try asking:
 - *"Run the architecture discovery wizard for a mission-critical OLTP RAC workload with cross-region Data Guard and Shared VPC."*
 - *"Check our 6-phase onboarding progress tracker and auto-verify our live GCP readiness."*
-- *"Simulate scaling our Autonomous Database from 4 to 16 ECPUs and check if changing `client_subnet_cidr` triggers a `ForceNew` replacement."*
+- *"Simulate changing `compute_count` from 4 to 16 or `client_subnet_cidr` on our Autonomous Database and check which changes trigger a `ForceNew` replacement in `hashicorp/google`."*
 - *"Explain ODB Networks (`CLIENT_SUBNET` vs `BACKUP_SUBNET`) and generate a Hub-and-Spoke NCC + Cloud Interconnect diagram."*
 

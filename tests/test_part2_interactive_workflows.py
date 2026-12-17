@@ -215,6 +215,8 @@ def test_day2_simulator_allows_safe_online_scaling_and_writes_bundle(
     monkeypatch.setenv("ODB_WORKSPACE_ROOT", str(tmp_path))
     bundle_dir = tmp_path / "output" / "adb-sim"
 
+    # In hashicorp/google, `compute_count` / `data_storage_size_tb` inside `properties`
+    # on autonomous_database are ForceNew: true, so changing them MUST block safe write!
     res = json.loads(
         simulate_day2_scaling_what_if(
             workload_type="adb",
@@ -230,12 +232,30 @@ def test_day2_simulator_allows_safe_online_scaling_and_writes_bundle(
         )
     )
     assert res["valid"] is True
-    assert res["safe_day2_change"] is True
-    assert res["delta_summary"]["destructive_forcenew_warnings_count"] == 0
-    assert res["delta_summary"]["safe_in_place_updates_count"] >= 2
-    assert res["saved_file"] is not None
-    assert Path(res["saved_file"]).exists()
+    assert res["safe_day2_change"] is False
+    assert res["delta_summary"]["destructive_forcenew_warnings_count"] >= 2
+    assert res["saved_file"] is None
+    assert res["save_blocked_reason"] is not None
     assert "interactive_spec" in res
+
+    # No-op change with deletion_protection=true stays safe and writes cleanly
+    noop_res = json.loads(
+        simulate_day2_scaling_what_if(
+            workload_type="adb",
+            current_compute_count=4,
+            proposed_compute_count=4,
+            current_storage_size_tb=1,
+            proposed_storage_size_tb=1,
+            current_auto_scaling=True,
+            proposed_auto_scaling=True,
+            current_deletion_protection=True,
+            proposed_deletion_protection=True,
+            apply_to_bundle_dir=str(bundle_dir),
+        )
+    )
+    assert noop_res["safe_day2_change"] is True
+    assert noop_res["saved_file"] is not None
+    assert Path(noop_res["saved_file"]).exists()
 
 
 def test_day2_simulator_blocks_forcenew_cidr_and_zone_change(
@@ -495,7 +515,7 @@ def test_cli_wizard_tracker_and_simulate_day2_commands(
     assert res_trk.exit_code == 0
     assert "6-Phase Onboarding Progress Tracker" in res_trk.stdout
 
-    # 3. CLI simulate-day2
+    # 3. CLI simulate-day2 (compute_count on autonomous_database is ForceNew: true)
     res_sim = runner.invoke(
         cli_main,
         [
@@ -510,4 +530,20 @@ def test_cli_wizard_tracker_and_simulate_day2_commands(
         ],
     )
     assert res_sim.exit_code == 0
-    assert "SAFE ONLINE SCALING" in res_sim.stdout
+    assert "CRITICAL FORCENEW HAZARD" in res_sim.stdout
+
+    # No-op change stays safe
+    res_sim_safe = runner.invoke(
+        cli_main,
+        [
+            "simulate-day2",
+            "--workload",
+            "adb",
+            "--current-compute",
+            "4",
+            "--proposed-compute",
+            "4",
+        ],
+    )
+    assert res_sim_safe.exit_code == 0
+    assert "SAFE IN-PLACE UPDATE" in res_sim_safe.stdout

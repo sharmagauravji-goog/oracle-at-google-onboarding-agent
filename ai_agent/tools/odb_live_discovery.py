@@ -472,15 +472,19 @@ def verify_live_onboarding_and_iam_readiness(
         ]
     elif role_scope in {"infrastructure", "infra"}:
         required_odb_roles = [
-            "roles/oracledatabase.exadataAdmin",
+            "roles/oracledatabase.cloudExadataInfrastructureAdmin",
+            "roles/oracledatabase.exascaleDbStorageVaultAdmin",
             "roles/oracledatabase.viewer",
         ]
     elif role_scope in {"database", "db", "dba"}:
-        workload_admin_role = (
-            "roles/oracledatabase.autonomousDatabaseAdmin"
-            if workload == "adb"
-            else "roles/oracledatabase.exadataAdmin"
-        )
+        if workload == "adb":
+            workload_admin_role = "roles/oracledatabase.autonomousDatabaseAdmin"
+        elif workload == "exadata_dedicated":
+            workload_admin_role = "roles/oracledatabase.cloudVmClusterAdmin"
+        elif workload == "exascale":
+            workload_admin_role = "roles/oracledatabase.exadbVmClusterAdmin"
+        else:
+            workload_admin_role = "roles/oracledatabase.dbSystemAdmin"
         required_odb_roles = [
             workload_admin_role,
             "roles/oracledatabase.viewer",
@@ -499,8 +503,16 @@ def verify_live_onboarding_and_iam_readiness(
         ]
         if workload == "adb":
             required_odb_roles.append("roles/oracledatabase.autonomousDatabaseAdmin")
-        elif workload in {"exadata_dedicated", "exascale"}:
-            required_odb_roles.append("roles/oracledatabase.exadataAdmin")
+        elif workload == "exadata_dedicated":
+            required_odb_roles.extend([
+                "roles/oracledatabase.cloudExadataInfrastructureAdmin",
+                "roles/oracledatabase.cloudVmClusterAdmin",
+            ])
+        elif workload == "exascale":
+            required_odb_roles.extend([
+                "roles/oracledatabase.exascaleDbStorageVaultAdmin",
+                "roles/oracledatabase.exadbVmClusterAdmin",
+            ])
 
     granted_roles: list[str] = []
     missing_odb_roles: list[str] = []
@@ -540,7 +552,11 @@ def verify_live_onboarding_and_iam_readiness(
             "roles/oracledatabase.viewer",
             "roles/oracledatabase.admin",
             "roles/oracledatabase.networkAdmin",
-            "roles/oracledatabase.exadataAdmin",
+            "roles/oracledatabase.cloudExadataInfrastructureAdmin",
+            "roles/oracledatabase.exascaleDbStorageVaultAdmin",
+            "roles/oracledatabase.cloudVmClusterAdmin",
+            "roles/oracledatabase.exadbVmClusterAdmin",
+            "roles/oracledatabase.dbSystemAdmin",
             "roles/oracledatabase.autonomousDatabaseAdmin",
             "roles/viewer",
             "roles/editor",

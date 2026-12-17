@@ -11,7 +11,7 @@
 Enterprise customers adopting **Oracle Database@Google Cloud (`oracledatabase.googleapis.com`)** face a multi-phase journey spanning Google Cloud IAM & APIs, Google Cloud Marketplace procurement (Private Offer vs. Pay-As-You-Go), OCI Tenancy Linking, My Oracle Support (MOS) CSI registration, ODB Network & NCC topology design, and `hashicorp/google >= 7.0.0` Terraform provisioning.
 
 When integrated into **Google Antigravity IDE** via the built-in **Model Context Protocol (`stdio` MCP) Server**, the **Oracle@Google Onboarding Agent** acts as a domain-grounded co-pilot that:
-1. **Eliminates Hallucinations:** Enforces exact `oracledatabase.googleapis.com` API rules, `/28` minimum subnet math, exact Cloud KMS service agent identities (`service-<PROJECT_NUMBER>@gcp-sa-oracledatabase.iam.gserviceaccount.com`), and verified `hashicorp/google` schemas (`top_level` vs. nested `properties {}`).
+1. **Eliminates Hallucinations:** Enforces exact `oracledatabase.googleapis.com` API rules, `/28` minimum subnet math, multi-region Cloud KMS CMEK with per-resource service agent Principal IDs (`roles/cloudkms.cryptoKeyEncrypterDecrypter` + `roles/cloudkms.viewer`), and verified `hashicorp/google` schemas (`top_level` vs. nested `properties {}`).
 2. **Inspects Live Readiness:** Audits the customer's live GCP project for enabled APIs, missing ODB IAM permissions (`roles/oracledatabase.admin`, `roles/oracledatabase.networkAdmin`), and Marketplace/OCI link status.
 3. **Generates Verified Visuals & Code in `<50ms`:** Produces syntax-verified **Mermaid & ASCII architecture diagrams** and **Golden Day-1 Terraform bundles** inside the customer's workspace.
 4. **Enforces Human-in-the-Loop Execution Safety:** The MCP server intentionally blocks autonomous `terraform apply` / `terraform destroy` calls, ensuring infrastructure mutations only happen via Antigravity's supervised terminal confirmation or CI/CD.
@@ -251,7 +251,7 @@ Below are **4 additional modular flows** (5–8 minutes each) that you can run s
 2. **Step 2 — Cloud KMS CMEK Service Agent & Encryption Diagram:**
    - **Customer Prompt:** *"We require Google Cloud KMS (CMEK) for Oracle TDE encryption at rest. Which exact GCP Service Agent needs `roles/cloudkms.cryptoKeyEncrypterDecrypter`, and can you show me the CMEK encryption flow diagram?"*
    - **MCP Tools Triggered:** `get_odb_onboarding_guide(topic="encryption_and_cmek")` + `generate_odb_diagram(diagram_type="encryption_cmek")`
-   - **Result:** Highlights the anti-hallucination guardrail—gives the exact service agent `service-<PROJECT_NUMBER>@gcp-sa-oracledatabase.iam.gserviceaccount.com` (blocking common LLM hallucinations like `gcp-sa-oracle`) and renders the CMEK + TDE Master Key hierarchy diagram.
+   - **Result:** Highlights the anti-hallucination guardrail—uses a **multi-region** symmetric Cloud KMS key matching the macro-region (e.g., `us`), grants both `roles/cloudkms.cryptoKeyEncrypterDecrypter` and `roles/cloudkms.viewer` to the **unique per-resource service agent Principal ID** (blocking project-wide `gcp-sa-oracledatabase` / `gcp-sa-oracle` hallucinations), and renders the CMEK + TDE Master Key hierarchy diagram.
 3. **Step 3 — Generate Shared VPC Exadata Dedicated Terraform:**
    - **Customer Prompt:** *"Generate the Golden Terraform bundle for `exadata_dedicated` in service project `odb-exadata-service-prod` attached to Shared VPC host project `corp-network-host-prod` in `./output/odb-exadata-shared-vpc`."*
    - **MCP Tool Triggered:** `generate_golden_terraform(project_id="odb-exadata-service-prod", shared_vpc_host_project_id="corp-network-host-prod", workload_type="exadata_dedicated", bundle_name="odb-exadata-shared-vpc")`
@@ -287,7 +287,7 @@ Below are **4 additional modular flows** (5–8 minutes each) that you can run s
    - **Result:** Deterministically flags all 5 errors in a single pass:
      1. **Wrong Provider (`oci_*`):** Must use `hashicorp/google` (`google_oracle_database_*`), not `oci_*`.
      2. **Hallucinated Resource Type:** `google_oracle_database_odbnetwork` -> must be `google_oracle_database_odb_network`.
-     3. **Invalid Attribute & CIDR Prefix:** `cidr_range = "10.20.1.0/29"` -> attribute is `cidr` (not `cidr_range`), and `/29` violates the mandatory `/28` minimum prefix length.
+     3. **Invalid CIDR Prefix:** `cidr_range = "10.20.1.0/29"` violates the mandatory `/28` minimum prefix length (`google_oracle_database_odb_subnet` uses `cidr_range`).
      4. **Misplaced Nested Attribute:** `compute_count = 4` must be nested inside `properties { compute_count = 4 }`, not at the top level.
      5. **Hardcoded Secret Violation:** `admin_password` must use a sensitive input variable (`var.db_admin_password`) injected via `TF_VAR_db_admin_password` or Secret Manager.
 
@@ -300,13 +300,12 @@ Below are **4 additional modular flows** (5–8 minutes each) that you can run s
 1. **Step 1 — Audit Existing Production Workspace:**
    - **Customer Prompt:** *"Inspect our deployed Terraform workspace in `./output/odb-adb-demo` using `inspect_day2_workspace` and summarize our `deletion_protection` posture and which attributes can be scaled in-place vs. which trigger destructive `ForceNew` recreation."*
    - **MCP Tool Triggered:** `inspect_day2_workspace(workspace_dir="./output/odb-adb-demo")`
-   - **Result:** Inventories all resources in `./output/odb-adb-demo`, confirms `deletion_protection = true`, lists safe in-place mutable attributes (`compute_count`, `data_storage_size_tb`), and warns against immutable `ForceNew` fields (`autonomous_database_id`, `odb_network`, `odb_subnet`, `cidr`, `gcp_oracle_zone`).
+   - **Result:** Inventories all resources in `./output/odb-adb-demo`, confirms `deletion_protection = true`, lists safe in-place mutable attributes (`labels`, `deletion_protection`), and warns against immutable `ForceNew` fields (`autonomous_database_id`, `odb_network`, `odb_subnet`, `cidr`, `properties` sizing fields, `gcp_oracle_zone`).
 2. **Step 2 — Catch an Accidental `ForceNew` Outage Before `terraform plan`:**
-   - **Customer Prompt:** *"A developer proposed a Day-2 PR that scales `compute_count` from `4` to `8` ECPUs, disables `deletion_protection = false`, and changes `odb_subnet` to a new subnet. Run `analyze_day2_terraform_diff` to check if this change is safe."*
+   - **Customer Prompt:** *"A developer proposed a Day-2 PR that changes `compute_count` from `4` to `8` ECPUs, disables `deletion_protection = false`, and changes `odb_subnet` to a new subnet. Run `analyze_day2_terraform_diff` to check if this change is safe."*
    - **MCP Tool Triggered:** `analyze_day2_terraform_diff`
    - **Result:**
-     - **Approves** `compute_count: 4 -> 8` as a safe online Day-2 scaling operation.
-     - **BLOCKS** the `odb_subnet` change (`CRITICAL: Modifying immutable ForceNew attribute 'odb_subnet' will force Terraform to DESTROY and RECREATE the live database!`) and flags `deletion_protection = false` as a high-severity production risk.
+     - **BLOCKS** both `compute_count` (immutable `ForceNew: true` inside `properties` in `hashicorp/google` — scale via Console/`gcloud` with `lifecycle { ignore_changes = [...] }` instead) and `odb_subnet` (`CRITICAL: Modifying immutable ForceNew attribute 'odb_subnet' will force Terraform to DESTROY and RECREATE the live database!`), and flags `deletion_protection = false` as a high-severity production risk.
 
 ---
 
@@ -353,4 +352,4 @@ Below are **4 additional modular flows** (5–8 minutes each) that you can run s
 3. **Step 3 — Simulate Day-2 Scaling vs. `ForceNew` Outages Visually:**
    - **Customer Prompt (IDE / Chat):** *"Use `simulate_day2_scaling_what_if` on `adb` scaling `compute_count` from `4` to `16` ECPUs and changing `client_subnet_cidr` from `10.50.1.0/27` to `10.50.99.0/27`."*
    - **Or via Cloud Shell CLI:** `odb-onboarding-agent simulate-day2 --workload adb --current-compute 4 --proposed-compute 16 --current-client-cidr 10.50.1.0/27 --proposed-client-cidr 10.50.99.0/27 --save-html`
-   - **Result:** Approves `compute_count: 4 -> 16` as safe online scaling, flags `cidr_range` as a critical `ForceNew` replacement, blocks saving the unsafe HCL to disk, and badges the affected subnet node with a pulsing red `-/+ FORCENEW RISK` indicator on the Interactive Topology Canvas.
+   - **Result:** Flags both `compute_count` (immutable `ForceNew` in `hashicorp/google` — scale online via Console/`gcloud` with `lifecycle { ignore_changes = [...] }`) and `cidr_range` as critical `ForceNew` replacements, blocks saving the unsafe HCL to disk, and badges affected nodes with a pulsing red `-/+ FORCENEW RISK` indicator on the Interactive Topology Canvas.

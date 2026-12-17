@@ -681,7 +681,7 @@ def simulate_day2(
     )
     is_safe = bool(payload.get("safe_day2_change", True))
     border = "green" if is_safe else "red"
-    status_str = "[bold green]SAFE ONLINE SCALING (~ update in-place)[/bold green]" if is_safe else "[bold red]CRITICAL FORCENEW HAZARD (-/+ destroy and recreate)[/bold red]"
+    status_str = "[bold green]SAFE IN-PLACE UPDATE (~ update in-place)[/bold green]" if is_safe else "[bold red]CRITICAL FORCENEW HAZARD (-/+ destroy and recreate)[/bold red]"
     console.print(
         Panel.fit(
             f"Day-2 What-If Simulation: {status_str}\n"

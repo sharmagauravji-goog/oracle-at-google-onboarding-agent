@@ -48,7 +48,11 @@ ONBOARDING_KNOWLEDGE_BASE: dict[str, dict[str, Any]] = {
             "Least-Privilege Operational Roles (Separation of Duties)": [
                 "roles/oracledatabase.networkAdmin (Network Team — create/manage ODB Networks and ODB Subnets)",
                 "roles/compute.networkAdmin (Network Team — VPC peering / Shared VPC host network administration)",
-                "roles/oracledatabase.exadataAdmin (Infrastructure Team — create/manage Exadata Infrastructure & VM Clusters)",
+                "roles/oracledatabase.cloudExadataInfrastructureAdmin (Infrastructure Team — Exadata Infrastructure)",
+                "roles/oracledatabase.exascaleDbStorageVaultAdmin (Infrastructure Team — Exascale DB Storage Vaults)",
+                "roles/oracledatabase.cloudVmClusterAdmin (Database Team — Exadata Dedicated VM Clusters)",
+                "roles/oracledatabase.exadbVmClusterAdmin (Database Team — Exascale VM Clusters)",
+                "roles/oracledatabase.dbSystemAdmin (Database Team — BaseDB Systems)",
                 "roles/oracledatabase.autonomousDatabaseAdmin (Database Team — create/manage Autonomous Databases)",
                 "roles/oracledatabase.viewer (Cross-Team Read-Only — allows Infra/DB teams to reference existing ODB Networks/Subnets)",
             ],
@@ -66,13 +70,23 @@ ONBOARDING_KNOWLEDGE_BASE: dict[str, dict[str, Any]] = {
                 "handoff_outputs": ["odb_network_id", "odb_network_name", "client_odb_subnet_name", "backup_odb_subnet_name"],
             },
             "infrastructure_team": {
-                "iam_roles": ["roles/oracledatabase.exadataAdmin", "roles/oracledatabase.viewer"],
-                "responsibilities": "Provisions `google_oracle_database_cloud_exadata_infrastructure` (or `google_oracle_database_exascale_db_storage_vault`) and optionally VM clusters.",
+                "iam_roles": [
+                    "roles/oracledatabase.cloudExadataInfrastructureAdmin",
+                    "roles/oracledatabase.exascaleDbStorageVaultAdmin",
+                    "roles/oracledatabase.viewer",
+                ],
+                "responsibilities": "Provisions `google_oracle_database_cloud_exadata_infrastructure` (or `google_oracle_database_exascale_db_storage_vault`).",
                 "terraform_layer": "infra_only",
                 "handoff_outputs": ["exadata_infrastructure_id", "exadata_infrastructure_name", "exascale_vault_name"],
             },
             "database_team": {
-                "iam_roles": ["roles/oracledatabase.autonomousDatabaseAdmin", "roles/oracledatabase.exadataAdmin", "roles/oracledatabase.viewer"],
+                "iam_roles": [
+                    "roles/oracledatabase.autonomousDatabaseAdmin",
+                    "roles/oracledatabase.cloudVmClusterAdmin",
+                    "roles/oracledatabase.exadbVmClusterAdmin",
+                    "roles/oracledatabase.dbSystemAdmin",
+                    "roles/oracledatabase.viewer",
+                ],
                 "responsibilities": "Provisions `google_oracle_database_autonomous_database`, `google_oracle_database_cloud_vm_cluster`, or `google_oracle_database_db_system` consuming existing ODB Network/Infra.",
                 "terraform_layer": "database_only",
                 "required_inputs_from_upstream_teams": ["existing_odb_network", "existing_client_odb_subnet", "existing_backup_odb_subnet", "existing_exadata_infrastructure"],
@@ -84,7 +98,7 @@ ONBOARDING_KNOWLEDGE_BASE: dict[str, dict[str, Any]] = {
         "anti_hallucination_rules": [
             "ODB@GCP uses the native Google Cloud API `oracledatabase.googleapis.com`, NOT custom third-party endpoints.",
             "Marketplace Private Offer acceptance requires BOTH `roles/billing.admin` (on the Billing Account) and `roles/consumerprocurement.orderAdmin`.",
-            "In enterprise Separation of Duties, downstream teams (Infra/Database) only need `roles/oracledatabase.viewer` on the ODB Network plus their workload admin role (`roles/oracledatabase.exadataAdmin` or `roles/oracledatabase.autonomousDatabaseAdmin`); they do NOT need `roles/compute.networkAdmin` or `roles/oracledatabase.networkAdmin`.",
+            "In enterprise Separation of Duties, downstream teams (Infra/Database) only need `roles/oracledatabase.viewer` (or granular `*Viewer`/`*User` roles) on the ODB Network plus their workload admin role (`roles/oracledatabase.cloudExadataInfrastructureAdmin`, `roles/oracledatabase.exascaleDbStorageVaultAdmin`, `roles/oracledatabase.cloudVmClusterAdmin`, `roles/oracledatabase.exadbVmClusterAdmin`, `roles/oracledatabase.dbSystemAdmin`, or `roles/oracledatabase.autonomousDatabaseAdmin`); they do NOT need `roles/compute.networkAdmin` or `roles/oracledatabase.networkAdmin`.",
         ],
     },
     "separation_of_duties": {
@@ -122,7 +136,8 @@ ONBOARDING_KNOWLEDGE_BASE: dict[str, dict[str, Any]] = {
             "3_infrastructure_team": {
                 "persona": "Exadata / Platform Infrastructure Team (`team_role='infrastructure'`, `deployment_layer='infra_only'`)",
                 "least_privilege_iam_roles": [
-                    "roles/oracledatabase.exadataAdmin",
+                    "roles/oracledatabase.cloudExadataInfrastructureAdmin",
+                    "roles/oracledatabase.exascaleDbStorageVaultAdmin",
                     "roles/oracledatabase.viewer (to inspect ODB Networks/Zones)",
                 ],
                 "owned_terraform_resources": [
@@ -138,7 +153,9 @@ ONBOARDING_KNOWLEDGE_BASE: dict[str, dict[str, Any]] = {
                 "persona": "Database Administration (DBA) Team (`team_role='database'`, `deployment_layer='database_only'`)",
                 "least_privilege_iam_roles": [
                     "roles/oracledatabase.autonomousDatabaseAdmin (for Autonomous Database)",
-                    "roles/oracledatabase.exadataAdmin (for Cloud VM Cluster / ExaDB VM Cluster)",
+                    "roles/oracledatabase.cloudVmClusterAdmin (for Exadata Dedicated VM Cluster)",
+                    "roles/oracledatabase.exadbVmClusterAdmin (for Exascale VM Cluster)",
+                    "roles/oracledatabase.dbSystemAdmin (for BaseDB System)",
                     "roles/oracledatabase.viewer (to read pre-provisioned ODB Network, Subnets & Exadata Infra)",
                 ],
                 "owned_terraform_resources": [
@@ -344,21 +361,26 @@ ONBOARDING_KNOWLEDGE_BASE: dict[str, dict[str, Any]] = {
             "3. Customer-Managed Encryption Keys (CMEK) with Google Cloud KMS": (
                 "Customers can manage the TDE Master Encryption Key in **Google Cloud KMS** (`cloudkms.googleapis.com`, including Cloud HSM and Cloud EKM) "
                 "or in **OCI Vault** (`vault_id` / `secret_id`):\n"
-                "- Create a Cloud KMS KeyRing and symmetric CryptoKey in the same GCP region as the ODB deployment.\n"
-                "- Grant the ODB Service Agent (`service-<PROJECT_NUMBER>@gcp-sa-oracledatabase.iam.gserviceaccount.com`) the "
-                "`roles/cloudkms.cryptoKeyEncrypterDecrypter` IAM role on the Cloud KMS key.\n"
-                "- Configure the KMS key in the database security settings or OCI Multicloud key management integration."
+                "- Create a **multi-region** Cloud KMS KeyRing and symmetric CryptoKey matching the database's macro-region (e.g., `us` for `us-east4`, `europe` for EU regions); single-region keys fail with `KMS_KEY_REGION_MISMATCH`.\n"
+                "- Provision the database/VM cluster first and retrieve its **unique per-resource service agent Principal ID** (Console -> Oracle-managed service account on Autonomous Database, or Identity Connector `identity_connector.service_agent_email` on Exadata/Exascale VM Clusters) — do NOT bind the project-wide API service agent (`gcp-sa-oracledatabase.iam.gserviceaccount.com`).\n"
+                "- Grant **both** `roles/cloudkms.cryptoKeyEncrypterDecrypter` and `roles/cloudkms.viewer` to that per-resource Principal ID on the Cloud KMS key.\n"
+                "- Enable/attach the key via Google Cloud Console or the REST API for Autonomous Database (`hashicorp/google` does not expose `properties.kms_key`), or discover/register it in OCI Console for VM Clusters."
             ),
         },
         "cmek_iam_command": (
             "gcloud kms keys add-iam-policy-binding <KEY_NAME> "
-            "--keyring=<KEYRING_NAME> --location=<REGION> "
-            "--member=\"serviceAccount:service-<PROJECT_NUMBER>@gcp-sa-oracledatabase.iam.gserviceaccount.com\" "
-            "--role=\"roles/cloudkms.cryptoKeyEncrypterDecrypter\" --project=<PROJECT_ID>"
+            "--keyring=<KEYRING_NAME> --location=<MACRO_REGION> "
+            "--member=\"serviceAccount:<RESOURCE_SERVICE_AGENT_EMAIL>\" "
+            "--role=\"roles/cloudkms.cryptoKeyEncrypterDecrypter\" --project=<PROJECT_ID> && "
+            "gcloud kms keys add-iam-policy-binding <KEY_NAME> "
+            "--keyring=<KEYRING_NAME> --location=<MACRO_REGION> "
+            "--member=\"serviceAccount:<RESOURCE_SERVICE_AGENT_EMAIL>\" "
+            "--role=\"roles/cloudkms.viewer\" --project=<PROJECT_ID>"
         ),
         "anti_hallucination_rules": [
             "TDE encryption at rest cannot be disabled on ODB@GCP; it is always active.",
-            "When using Google Cloud KMS for CMEK, the `roles/cloudkms.cryptoKeyEncrypterDecrypter` role must be granted to the ODB Service Agent before creating or rotating the database master key.",
+            "Oracle Database@Google Cloud supports ONLY multi-region symmetric Cloud KMS keys matching the macro-region (e.g., `us`, `europe`).",
+            "Grant BOTH `roles/cloudkms.cryptoKeyEncrypterDecrypter` and `roles/cloudkms.viewer` to the unique per-resource service agent Principal ID, NOT the project-wide `service-<PROJECT_NUMBER>@gcp-sa-oracledatabase.iam.gserviceaccount.com`.",
         ],
     },
     "monitoring_and_observability": {
@@ -375,7 +397,7 @@ ONBOARDING_KNOWLEDGE_BASE: dict[str, dict[str, Any]] = {
             ],
             "2. Google Cloud Logging & Cloud Audit Logs (`logging.googleapis.com`)": [
                 "Captures Admin Activity and Data Access audit logs for all `oracledatabase.googleapis.com` API calls.",
-                "VM Cluster diagnostic events (`data_collection_options { is_diagnostics_events_enabled = true, is_health_monitoring_enabled = true, is_incident_logs_enabled = true }`).",
+                "VM Cluster diagnostic events (`diagnostics_data_collection_options { diagnostics_events_enabled = true, health_monitoring_enabled = true, incident_logs_enabled = true }` on `cloud_vm_cluster`; `data_collection_options` on `exadb_vm_cluster` and `db_system`).",
             ],
             "3. Oracle Operations Insights & Database Management": [
                 "On Autonomous Database: `operations_insights_state = \"ENABLED\"` inside `properties { ... }`.",
@@ -384,7 +406,7 @@ ONBOARDING_KNOWLEDGE_BASE: dict[str, dict[str, Any]] = {
         },
         "anti_hallucination_rules": [
             "On `google_oracle_database_autonomous_database`, `operations_insights_state` is nested inside `properties { ... }` (`ENABLED` or `NOT_ENABLED`).",
-            "On `google_oracle_database_cloud_vm_cluster` and `google_oracle_database_exadb_vm_cluster`, `data_collection_options` is a nested block inside `properties { ... }`.",
+            "On `google_oracle_database_cloud_vm_cluster`, diagnostics use `diagnostics_data_collection_options` inside `properties { ... }`; `data_collection_options` applies to `google_oracle_database_exadb_vm_cluster` and `google_oracle_database_db_system`.",
         ],
     },
 }
@@ -571,7 +593,11 @@ def evaluate_customer_onboarding_readiness(
         },
         "infrastructure": {
             "team_role": "infrastructure",
-            "least_privilege_iam_roles": ["roles/oracledatabase.exadataAdmin", "roles/oracledatabase.viewer"],
+            "least_privilege_iam_roles": [
+                "roles/oracledatabase.cloudExadataInfrastructureAdmin",
+                "roles/oracledatabase.exascaleDbStorageVaultAdmin",
+                "roles/oracledatabase.viewer",
+            ],
             "recommended_terraform_layer": "infra_only",
             "owned_resources": [
                 "google_oracle_database_cloud_exadata_infrastructure",
@@ -584,7 +610,15 @@ def evaluate_customer_onboarding_readiness(
             "least_privilege_iam_roles": (
                 ["roles/oracledatabase.autonomousDatabaseAdmin", "roles/oracledatabase.viewer"]
                 if workload == "adb"
-                else ["roles/oracledatabase.exadataAdmin", "roles/oracledatabase.viewer"]
+                else (
+                    ["roles/oracledatabase.cloudVmClusterAdmin", "roles/oracledatabase.viewer"]
+                    if workload == "exadata_dedicated"
+                    else (
+                        ["roles/oracledatabase.exadbVmClusterAdmin", "roles/oracledatabase.viewer"]
+                        if workload == "exascale"
+                        else ["roles/oracledatabase.dbSystemAdmin", "roles/oracledatabase.viewer"]
+                    )
+                )
             ),
             "recommended_terraform_layer": "database_only",
             "owned_resources": [
@@ -634,7 +668,7 @@ def evaluate_customer_onboarding_readiness(
             "phase": "GCP Project & API Prerequisites (Separation of Duties Aware)",
             "actions": [
                 f"Enable required Google Cloud APIs in project `{cleaned_project}`.",
-                "Grant least-privilege IAM roles per team: Procurement (`roles/billing.admin` + `roles/consumerprocurement.orderAdmin`), Network Team (`roles/oracledatabase.networkAdmin` + `roles/compute.networkAdmin`), Infrastructure Team (`roles/oracledatabase.exadataAdmin` + `roles/oracledatabase.viewer`), Database Team (`roles/oracledatabase.autonomousDatabaseAdmin` + `roles/oracledatabase.viewer`), or `roles/oracledatabase.admin` for full-stack.",
+                "Grant least-privilege IAM roles per team: Procurement (`roles/billing.admin` + `roles/consumerprocurement.orderAdmin`), Network Team (`roles/oracledatabase.networkAdmin` + `roles/compute.networkAdmin`), Infrastructure Team (`roles/oracledatabase.cloudExadataInfrastructureAdmin` + `roles/oracledatabase.exascaleDbStorageVaultAdmin` + `roles/oracledatabase.viewer`), Database Team (workload-specific `*Admin` role + `roles/oracledatabase.viewer`), or `roles/oracledatabase.admin` for full-stack.",
             ],
             "commands": [
                 f"gcloud services enable oracledatabase.googleapis.com compute.googleapis.com servicenetworking.googleapis.com cloudkms.googleapis.com monitoring.googleapis.com logging.googleapis.com --project={cleaned_project}"
@@ -701,12 +735,12 @@ def evaluate_customer_onboarding_readiness(
                 "step": 6,
                 "phase": "CMEK Encryption Setup (Google Cloud KMS / OCI Vault)",
                 "actions": [
-                    "Create a regional Cloud KMS KeyRing and symmetric CryptoKey in the target region.",
-                    "Grant `roles/cloudkms.cryptoKeyEncrypterDecrypter` to the ODB Service Agent (`service-<PROJECT_NUMBER>@gcp-sa-oracledatabase.iam.gserviceaccount.com`).",
+                    "Create a multi-region Cloud KMS KeyRing and symmetric CryptoKey matching the macro-region (e.g., `us` for `us-east4`).",
+                    "After provisioning the database/VM cluster, grant BOTH `roles/cloudkms.cryptoKeyEncrypterDecrypter` and `roles/cloudkms.viewer` to the unique per-resource service agent Principal ID (not the project-wide `gcp-sa-oracledatabase` service agent).",
                 ],
                 "commands": [
-                    f"gcloud kms keyrings create odb-keyring --location=us-east4 --project={cleaned_project}",
-                    f"gcloud kms keys create odb-tde-key --keyring=odb-keyring --location=us-east4 --purpose=encryption --project={cleaned_project}",
+                    f"gcloud kms keyrings create odb-keyring --location=us --project={cleaned_project}",
+                    f"gcloud kms keys create odb-tde-key --keyring=odb-keyring --location=us --purpose=encryption --project={cleaned_project}",
                 ],
             }
         )
@@ -765,11 +799,18 @@ def check_onboarding_response_for_hallucinations(response_text: str) -> list[str
             "Prefixes `/29` through `/32` are rejected by the ODB@GCP API."
         )
 
-    # 3. Wrong KMS service agent email (`gcp-sa-oracle.iam` instead of `gcp-sa-oracledatabase.iam`)
-    if "@gcp-sa-oracle.iam.gserviceaccount.com" in lower_text or "@gcp-sa-odb.iam.gserviceaccount.com" in lower_text:
+    # 3. Wrong KMS service agent email (`gcp-sa-oracle.iam` / project-wide `gcp-sa-oracledatabase.iam`)
+    if (
+        "@gcp-sa-oracle.iam.gserviceaccount.com" in lower_text
+        or "@gcp-sa-odb.iam.gserviceaccount.com" in lower_text
+        or "@gcp-sa-oracledatabase.iam.gserviceaccount.com" in lower_text
+    ):
         issues.append(
-            "ONBOARDING_HALLUCINATION: Wrong CMEK service agent email. The exact ODB@GCP Service Agent is "
-            "`service-<PROJECT_NUMBER>@gcp-sa-oracledatabase.iam.gserviceaccount.com`."
+            "ONBOARDING_HALLUCINATION: Wrong CMEK service agent email. Do NOT bind the project-wide "
+            "`gcp-sa-oracledatabase.iam.gserviceaccount.com` (or `gcp-sa-oracle.iam.gserviceaccount.com`) API agent "
+            "for CMEK; retrieve the unique per-resource service agent Principal ID (Oracle-managed service account "
+            "on Autonomous Database, or Identity Connector `service_agent_email` on Exadata/Exascale VM Clusters) "
+            "and grant both `roles/cloudkms.cryptoKeyEncrypterDecrypter` and `roles/cloudkms.viewer`."
         )
 
     # 4. Broken Mermaid diagram syntax check (unquoted parentheses inside square brackets `id[Label (info)]`)

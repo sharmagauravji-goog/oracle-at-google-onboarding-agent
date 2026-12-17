@@ -386,9 +386,9 @@ def generate_odb_architecture_diagram(
         App["App / GKE Pod\n(TLS 1.2+ or mTLS Wallet)"]
     end
 
-    subgraph GCPKMS["Google Cloud KMS ({proj} / {reg})"]
-        KeyRing["Cloud KMS KeyRing & CryptoKey\n(Software / Cloud HSM / Cloud EKM)"]
-        SA["ODB Service Agent\nservice-<PROJECT_NUMBER>@gcp-sa-oracledatabase.iam.gserviceaccount.com\nRole: roles/cloudkms.cryptoKeyEncrypterDecrypter"]
+    subgraph GCPKMS["Google Cloud KMS ({proj} / macro-region multi-region key)"]
+        KeyRing["Multi-Region Cloud KMS KeyRing & Symmetric CryptoKey\n(Software / Cloud HSM / Cloud EKM)"]
+        SA["Per-Resource Service Agent Principal ID\n(ADB Oracle-managed / VM Cluster Identity Connector)\nRoles: cryptoKeyEncrypterDecrypter + viewer"]
         SA --> KeyRing
     end
 
@@ -410,22 +410,22 @@ def generate_odb_architecture_diagram(
                                                            CMEK Master Key Wrap / Unwrap
                                                                           |
                                                 +-------------------------v------------------------+
-                                                | Google Cloud KMS ({proj} / {reg})                |
+                                                | Google Cloud KMS ({proj} / multi-region)         |
                                                 |  KeyRing / CryptoKey (HSM / EKM / Software)      |
-                                                |  IAM: roles/cloudkms.cryptoKeyEncrypterDecrypter |
-                                                |  Member: service-<PROJ_NUM>@gcp-sa-oracledatabase|
+                                                |  IAM: cryptoKeyEncrypterDecrypter + viewer       |
+                                                |  Member: per-resource Principal ID               |
                                                 +--------------------------------------------------+
 """.strip(),
             "key_takeaways": [
                 "Transparent Data Encryption (TDE) at rest and TLS 1.2+/mTLS in transit are enabled by default for all ODB@GCP databases.",
-                "For Customer-Managed Encryption Keys (CMEK) via Google Cloud KMS, grant `roles/cloudkms.cryptoKeyEncrypterDecrypter` to `service-<PROJECT_NUMBER>@gcp-sa-oracledatabase.iam.gserviceaccount.com`.",
+                "For Customer-Managed Encryption Keys (CMEK) via Google Cloud KMS, use a multi-region symmetric key matching the macro-region (e.g., `us`, `europe`) and grant `roles/cloudkms.cryptoKeyEncrypterDecrypter` + `roles/cloudkms.viewer` to the unique per-resource service agent Principal ID.",
             ],
         },
         "monitoring_observability": {
             "title": "ODB@GCP Dual-Plane Monitoring, Logging & Observability Architecture",
             "mermaid": f"""flowchart LR
     subgraph ODB["ODB@GCP Resources ({ozone})"]
-        DB["Autonomous DB / Exadata / Exascale / BaseDB\n(data_collection_options & operations_insights_state = ENABLED)"]
+        DB["Autonomous DB / Exadata / Exascale / BaseDB\n(diagnostics_data_collection_options / data_collection_options & operations_insights_state = ENABLED)"]
     end
 
     subgraph GCPObs["Google Cloud Observability ({proj})"]
@@ -454,7 +454,7 @@ def generate_odb_architecture_diagram(
 """.strip(),
             "key_takeaways": [
                 "Infrastructure and database health metrics stream natively into Google Cloud Monitoring under `oracledatabase.googleapis.com/*`.",
-                "Deep Oracle performance diagnostics (AWR, ASH, SQL tuning, Operations Insights) are available by setting `operations_insights_state = \"ENABLED\"` and `data_collection_options`.",
+                "Deep Oracle performance diagnostics (AWR, ASH, SQL tuning, Operations Insights) are available via `operations_insights_state = \"ENABLED\"` (ADB), `diagnostics_data_collection_options` (`cloud_vm_cluster`), and `data_collection_options` (`exadb_vm_cluster` / `db_system`).",
             ],
         },
     }

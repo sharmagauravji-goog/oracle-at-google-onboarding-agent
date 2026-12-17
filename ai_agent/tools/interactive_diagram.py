@@ -463,10 +463,18 @@ def build_interactive_diagram_spec(
         f'}}'
     )
     hcl_cmek = (
-        f'resource "google_kms_crypto_key_iam_member" "odb_cmek" {{\n'
+        f'# Note: Use a MULTI-REGION symmetric Cloud KMS key matching the macro-region (e.g., us, europe).\n'
+        f'# Grant BOTH roles to the unique per-resource service agent Principal ID\n'
+        f'# (ADB Oracle-managed SA or VM cluster identity_connector.service_agent_email).\n'
+        f'resource "google_kms_crypto_key_iam_member" "odb_cmek_crypto" {{\n'
         f'  crypto_key_id = google_kms_crypto_key.odb_tde_key.id\n'
         f'  role          = "roles/cloudkms.cryptoKeyEncrypterDecrypter"\n'
-        f'  member        = "serviceAccount:service-${{data.google_project.current.number}}@gcp-sa-oracledatabase.iam.gserviceaccount.com"\n'
+        f'  member        = "serviceAccount:${{var.odb_resource_cmek_service_agent}}"\n'
+        f'}}\n\n'
+        f'resource "google_kms_crypto_key_iam_member" "odb_cmek_viewer" {{\n'
+        f'  crypto_key_id = google_kms_crypto_key.odb_tde_key.id\n'
+        f'  role          = "roles/cloudkms.viewer"\n'
+        f'  member        = "serviceAccount:${{var.odb_resource_cmek_service_agent}}"\n'
         f'}}'
     )
 
@@ -634,7 +642,9 @@ def build_interactive_diagram_spec(
                 hcl_snippet=hcl_workload,
                 iam_roles=[
                     "roles/oracledatabase.autonomousDatabaseAdmin",
-                    "roles/oracledatabase.exadataAdmin",
+                    "roles/oracledatabase.cloudVmClusterAdmin",
+                    "roles/oracledatabase.exadbVmClusterAdmin",
+                    "roles/oracledatabase.cloudExadataInfrastructureAdmin",
                     "roles/oracledatabase.viewer",
                 ],
                 editable_field="workload_type",
@@ -642,7 +652,7 @@ def build_interactive_diagram_spec(
             _node(
                 "cmek_kms",
                 "Cloud KMS CMEK Envelope",
-                f"gcp-sa-oracledatabase ({reg})",
+                f"Per-resource Principal ({reg} multi-region)",
                 625,
                 472,
                 245,
@@ -651,7 +661,7 @@ def build_interactive_diagram_spec(
                 layer="cmek",
                 terraform_resource="google_kms_crypto_key_iam_member",
                 hcl_snippet=hcl_cmek,
-                iam_roles=["roles/cloudkms.admin", "roles/cloudkms.cryptoKeyEncrypterDecrypter"],
+                iam_roles=["roles/cloudkms.admin", "roles/cloudkms.cryptoKeyEncrypterDecrypter", "roles/cloudkms.viewer"],
             ),
             _node(
                 "dr_standby",
@@ -665,7 +675,7 @@ def build_interactive_diagram_spec(
                 layer="dr",
                 terraform_resource="Data Guard Association",
                 hcl_snippet="# Autonomous Data Guard / Active Data Guard standby in secondary Oracle Zone",
-                iam_roles=["roles/oracledatabase.exadataAdmin"],
+                iam_roles=["roles/oracledatabase.autonomousDatabaseAdmin", "roles/oracledatabase.cloudVmClusterAdmin", "roles/oracledatabase.exadbVmClusterAdmin"],
             ),
         ]
         edges = [
@@ -793,7 +803,7 @@ def build_interactive_diagram_spec(
             _node(
                 "cmek_kms",
                 "Cloud KMS CMEK",
-                f"KeyRing in {reg}",
+                f"Multi-region KeyRing ({reg})",
                 830,
                 365,
                 215,
@@ -802,7 +812,7 @@ def build_interactive_diagram_spec(
                 layer="cmek",
                 terraform_resource="google_kms_crypto_key_iam_member",
                 hcl_snippet=hcl_cmek,
-                iam_roles=["roles/cloudkms.cryptoKeyEncrypterDecrypter"],
+                iam_roles=["roles/cloudkms.cryptoKeyEncrypterDecrypter", "roles/cloudkms.viewer"],
             ),
             _node(
                 "dr_standby",
@@ -816,7 +826,7 @@ def build_interactive_diagram_spec(
                 layer="dr",
                 terraform_resource="Data Guard Standby",
                 hcl_snippet="# Continuous redo transport to secondary Oracle Zone",
-                iam_roles=["roles/oracledatabase.exadataAdmin"],
+                iam_roles=["roles/oracledatabase.autonomousDatabaseAdmin", "roles/oracledatabase.cloudVmClusterAdmin", "roles/oracledatabase.exadbVmClusterAdmin"],
             ),
         ]
         edges = [
@@ -889,7 +899,7 @@ def build_interactive_diagram_spec(
             _node(
                 "cmek_kms",
                 "Cloud KMS CMEK",
-                f"gcp-sa-oracledatabase ({reg})",
+                f"Per-resource Principal ({reg} multi-region)",
                 305,
                 405,
                 220,
@@ -898,7 +908,7 @@ def build_interactive_diagram_spec(
                 layer="cmek",
                 terraform_resource="google_kms_crypto_key_iam_member",
                 hcl_snippet=hcl_cmek,
-                iam_roles=["roles/cloudkms.cryptoKeyEncrypterDecrypter"],
+                iam_roles=["roles/cloudkms.cryptoKeyEncrypterDecrypter", "roles/cloudkms.viewer"],
             ),
             _node(
                 "client_subnet",
@@ -926,7 +936,7 @@ def build_interactive_diagram_spec(
                 team_owner="database",
                 terraform_resource=w_res,
                 hcl_snippet=hcl_workload,
-                iam_roles=["roles/oracledatabase.exadataAdmin", "roles/oracledatabase.autonomousDatabaseAdmin"],
+                iam_roles=["roles/oracledatabase.cloudVmClusterAdmin", "roles/oracledatabase.exadbVmClusterAdmin", "roles/oracledatabase.autonomousDatabaseAdmin"],
                 editable_field="workload_type",
             ),
             _node(
@@ -955,7 +965,7 @@ def build_interactive_diagram_spec(
                 layer="core",
                 terraform_resource="Data Guard Standby",
                 hcl_snippet="# Synchronous / Fast-Start Failover Data Guard standby database",
-                iam_roles=["roles/oracledatabase.exadataAdmin"],
+                iam_roles=["roles/oracledatabase.autonomousDatabaseAdmin", "roles/oracledatabase.cloudVmClusterAdmin", "roles/oracledatabase.exadbVmClusterAdmin"],
             ),
         ]
         edges = [
@@ -1018,13 +1028,13 @@ def build_interactive_diagram_spec(
                 team_owner="database",
                 terraform_resource=w_res,
                 hcl_snippet=hcl_workload,
-                iam_roles=["roles/oracledatabase.autonomousDatabaseAdmin", "roles/oracledatabase.exadataAdmin"],
+                iam_roles=["roles/oracledatabase.autonomousDatabaseAdmin", "roles/oracledatabase.cloudVmClusterAdmin", "roles/oracledatabase.exadbVmClusterAdmin"],
                 editable_field="workload_type",
             ),
             _node(
                 "cmek_kms",
                 "Cloud KMS Backup CMEK",
-                f"Encrypts TDE & RMAN Backups ({reg})",
+                f"Multi-region TDE & RMAN Key ({reg})",
                 405,
                 405,
                 260,
@@ -1033,7 +1043,7 @@ def build_interactive_diagram_spec(
                 layer="cmek",
                 terraform_resource="google_kms_crypto_key_iam_member",
                 hcl_snippet=hcl_cmek,
-                iam_roles=["roles/cloudkms.cryptoKeyEncrypterDecrypter"],
+                iam_roles=["roles/cloudkms.cryptoKeyEncrypterDecrypter", "roles/cloudkms.viewer"],
             ),
             _node(
                 "oci_recovery",
@@ -1079,7 +1089,7 @@ def build_interactive_diagram_spec(
                 layer="dr",
                 terraform_resource="Data Guard Association",
                 hcl_snippet="# Zero-data-loss standby database in secondary zone/region",
-                iam_roles=["roles/oracledatabase.exadataAdmin"],
+                iam_roles=["roles/oracledatabase.autonomousDatabaseAdmin", "roles/oracledatabase.cloudVmClusterAdmin", "roles/oracledatabase.exadbVmClusterAdmin"],
             ),
         ]
         edges = [
@@ -1131,27 +1141,26 @@ def build_interactive_diagram_spec(
             ),
             _node(
                 "odb_sa",
-                "ODB GCP Service Agent",
-                "service-<NUM>@gcp-sa-oracledatabase",
+                "Per-Resource CMEK Principal",
+                "ADB SA / Identity Connector",
                 375,
                 145,
                 300,
                 98,
                 team_owner="infrastructure",
-                terraform_resource="google_project_service_identity",
+                terraform_resource="Resource Service Agent Principal ID",
                 hcl_snippet=(
-                    f'resource "google_project_service_identity" "odb_sa" {{\n'
-                    f'  provider = google-beta\n'
-                    f'  project  = "{proj}"\n'
-                    f'  service  = "oracledatabase.googleapis.com"\n'
-                    f'}}'
+                    "# Retrieve the unique per-resource Principal ID after provisioning:\n"
+                    "# - Autonomous Database: Oracle-managed service account (Console)\n"
+                    "# - Exadata / Exascale VM Cluster: identity_connector.service_agent_email\n"
+                    "# Do NOT use the project-wide API service agent."
                 ),
-                iam_roles=["roles/serviceusage.serviceUsageAdmin"],
+                iam_roles=["roles/oracledatabase.viewer", "roles/cloudkms.admin"],
             ),
             _node(
                 "cmek_kms",
                 "Cloud KMS CryptoKey",
-                f"HSM / EKM / Software ({reg})",
+                f"Multi-region Symmetric ({reg})",
                 375,
                 325,
                 300,
@@ -1160,7 +1169,7 @@ def build_interactive_diagram_spec(
                 layer="core",
                 terraform_resource="google_kms_crypto_key",
                 hcl_snippet=hcl_cmek,
-                iam_roles=["roles/cloudkms.admin", "roles/cloudkms.cryptoKeyEncrypterDecrypter"],
+                iam_roles=["roles/cloudkms.admin", "roles/cloudkms.cryptoKeyEncrypterDecrypter", "roles/cloudkms.viewer"],
             ),
             _node(
                 "workload_db",
@@ -1193,7 +1202,7 @@ def build_interactive_diagram_spec(
         edges = [
             {"id": "e1", "from": "vpc", "to": "client_subnet", "label": "mTLS 2484", "flow_type": "sql", "layer": "core"},
             {"id": "e2", "from": "client_subnet", "to": "workload_db", "label": "Encrypted SQL", "flow_type": "sql", "layer": "core"},
-            {"id": "e3", "from": "odb_sa", "to": "cmek_kms", "label": "EncrypterDecrypter IAM", "flow_type": "cmek", "layer": "core"},
+            {"id": "e3", "from": "odb_sa", "to": "cmek_kms", "label": "EncrypterDecrypter + Viewer IAM", "flow_type": "cmek", "layer": "core"},
             {"id": "e4", "from": "cmek_kms", "to": "workload_db", "label": "Envelope Key Wrap", "flow_type": "cmek", "layer": "core"},
             {"id": "e5", "from": "workload_db", "to": "tde_storage", "label": "AES-256 Data Encryption", "flow_type": "cmek", "layer": "core"},
         ]
@@ -1285,11 +1294,13 @@ def build_interactive_diagram_spec(
                 285,
                 100,
                 team_owner="database",
-                terraform_resource="data_collection_options",
+                terraform_resource="diagnostics_data_collection_options",
                 hcl_snippet=(
-                    "data_collection_options {\n"
-                    "  is_diagnostics_events_enabled = true\n"
-                    "  is_health_monitoring_enabled  = true\n"
+                    "# cloud_vm_cluster (exadb_vm_cluster / db_system use data_collection_options):\n"
+                    "diagnostics_data_collection_options {\n"
+                    "  diagnostics_events_enabled = true\n"
+                    "  health_monitoring_enabled  = true\n"
+                    "  incident_logs_enabled      = true\n"
                     "}"
                 ),
                 iam_roles=["roles/oracledatabase.viewer"],
@@ -1349,7 +1360,7 @@ def build_interactive_diagram_spec(
             _node(
                 "cmek_kms",
                 "Cloud KMS CMEK Key",
-                f"gcp-sa-oracledatabase ({reg})",
+                f"Per-resource Principal ({reg} multi-region)",
                 65,
                 420,
                 285,
@@ -1358,7 +1369,7 @@ def build_interactive_diagram_spec(
                 layer="cmek",
                 terraform_resource="google_kms_crypto_key_iam_member",
                 hcl_snippet=hcl_cmek,
-                iam_roles=["roles/cloudkms.cryptoKeyEncrypterDecrypter"],
+                iam_roles=["roles/cloudkms.cryptoKeyEncrypterDecrypter", "roles/cloudkms.viewer"],
             ),
             _node(
                 "odb_net",
@@ -1416,7 +1427,9 @@ def build_interactive_diagram_spec(
                 hcl_snippet=hcl_workload,
                 iam_roles=[
                     "roles/oracledatabase.autonomousDatabaseAdmin",
-                    "roles/oracledatabase.exadataAdmin",
+                    "roles/oracledatabase.cloudVmClusterAdmin",
+                    "roles/oracledatabase.exadbVmClusterAdmin",
+                    "roles/oracledatabase.cloudExadataInfrastructureAdmin",
                     "roles/oracledatabase.viewer",
                 ],
                 editable_field="workload_type",
@@ -1433,7 +1446,7 @@ def build_interactive_diagram_spec(
                 layer="dr",
                 terraform_resource="Data Guard Standby",
                 hcl_snippet="# Optional Data Guard standby in secondary Oracle Zone",
-                iam_roles=["roles/oracledatabase.exadataAdmin"],
+                iam_roles=["roles/oracledatabase.autonomousDatabaseAdmin", "roles/oracledatabase.cloudVmClusterAdmin", "roles/oracledatabase.exadbVmClusterAdmin"],
             ),
         ]
         edges = [

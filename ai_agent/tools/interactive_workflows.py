@@ -436,7 +436,7 @@ DEFAULT_TRACKER_PHASES: list[dict[str, Any]] = [
         ),
         "deliverables": [
             "Generate and validate schema-grounded `hashicorp/google` (`google_oracle_database_*`) Terraform with `deletion_protection = true`",
-            "If using CMEK, grant `roles/cloudkms.cryptoKeyEncrypterDecrypter` to `service-<PROJECT_NUMBER>@gcp-sa-oracledatabase.iam.gserviceaccount.com` before DB creation",
+            "If using CMEK, create a multi-region symmetric Cloud KMS key matching the macro-region (e.g., `us`, `europe`) and grant both `roles/cloudkms.cryptoKeyEncrypterDecrypter` and `roles/cloudkms.viewer` to the unique per-resource service agent Principal ID",
         ],
         "notes": "",
     },
@@ -964,8 +964,8 @@ def simulate_day2_scaling_what_if(
         )
     elif safe_updates_list:
         downtime_impact = (
-            "ZERO-DOWNTIME ONLINE SCALING (`~ update in-place`): All modified attributes support online elastic "
-            "modification in `hashicorp/google` without recreating the database or interrupting active sessions."
+            "SAFE IN-PLACE UPDATE (`~ update in-place`): All modified attributes support in-place modification "
+            "in `hashicorp/google` without destroying and recreating the resource."
         )
     else:
         downtime_impact = "NO-OP: No attribute differences between current and proposed configuration."

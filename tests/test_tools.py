@@ -268,9 +268,10 @@ def test_guardrail_5_day2_workspace_inspector_and_forcenew_diff_analyzer(
     assert "Path traversal blocked" in blocked_inspect["error"]
 
     orig_workload = golden["files"]["workload.tf"]
+    # Note: in hashicorp/google, `compute_count` inside `properties` on autonomous_database is ForceNew: true!
     safe_modified = orig_workload.replace(
-        "compute_count        = 4",
-        "compute_count        = 8",
+        "deletion_protection = true",
+        "deletion_protection = true\n  labels = { env = \"prod\" }",
     )
     safe_diff = json.loads(
         analyze_day2_terraform_diff(
@@ -280,6 +281,22 @@ def test_guardrail_5_day2_workspace_inspector_and_forcenew_diff_analyzer(
     )
     assert safe_diff["safe_day2_change"] is True
     assert safe_diff["destructive_replacement_warnings"] == []
+
+    forcenew_compute_modified = orig_workload.replace(
+        "compute_count        = 4",
+        "compute_count        = 8",
+    )
+    forcenew_compute_diff = json.loads(
+        analyze_day2_terraform_diff(
+            existing_hcl=orig_workload,
+            proposed_hcl=forcenew_compute_modified,
+        )
+    )
+    assert forcenew_compute_diff["safe_day2_change"] is False
+    assert any(
+        w["attribute"] == "compute_count"
+        for w in forcenew_compute_diff["destructive_replacement_warnings"]
+    )
 
     destructive_modified = orig_workload.replace(
         'autonomous_database_id = "${var.environment_prefix}-adb"',
