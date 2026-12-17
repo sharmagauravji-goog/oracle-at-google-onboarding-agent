@@ -24,11 +24,17 @@ from typing import Any
 _RESOURCE_HEADER_RE = re.compile(
     r'resource\s+"((?:google_oracle_database|oci)_[a-z0-9_]+)"\s+"([a-zA-Z0-9_-]+)"\s*\{'
 )
-_KV_LINE_RE = re.compile(r"^\s*([a-z_]+)\s*=\s*(.+?)\s*(?:#.*)?$")
 _TFVARS_PW_RE = re.compile(
     r'(?i)^\s*[a-z0-9_]*(?:admin_password|db_password|password)[a-z0-9_]*\s*=\s*"[^"]+"'
 )
-_HCL_LITERAL_PW_RE = re.compile(r'^\s*admin_password\s*=\s*"(?!\$\{)[^"]+"')
+_HCL_LITERAL_PW_RE = re.compile(
+    r'^\s*(admin_password|tde_wallet_password)\s*=\s*"(?!\$\{)[^"]+"'
+)
+_HCL_IDENT_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_-]*")
+_HCL_SENSITIVE_ATTRS: frozenset[str] = frozenset({
+    "admin_password",
+    "tde_wallet_password",
+})
 
 _STATEFUL_RESOURCES: frozenset[str] = frozenset({
     "google_oracle_database_odb_network",
@@ -176,7 +182,6 @@ _FORCE_NEW_ATTRS: dict[str, frozenset[str]] = {
     }),
     "google_oracle_database_exadb_vm_cluster": frozenset({
         "exadb_vm_cluster_id",
-        "gcp_oracle_zone",
         "odb_network",
         "odb_subnet",
         "backup_odb_subnet",
@@ -267,6 +272,122 @@ def _advance_hcl_non_code(text: str, pos: int) -> int | None:
   return None
 
 
+def _consume_hcl_expr(text: str, pos: int) -> tuple[str, int]:
+  """Reads a complete HCL attribute expression, including multi-line values."""
+  n = len(text)
+  while pos < n and text[pos] in " \t":
+    pos += 1
+  if pos >= n:
+    return "", pos
+
+  start = pos
+  if text[pos] in "{[(":
+    closers = {"{": "}", "[": "]", "(": ")"}
+    stack = [closers[text[pos]]]
+    pos += 1
+    while pos < n and stack:
+      next_pos = _advance_hcl_non_code(text, pos)
+      if next_pos is not None:
+        pos = next_pos
+        continue
+      ch = text[pos]
+      if ch in closers:
+        stack.append(closers[ch])
+      elif ch == stack[-1]:
+        stack.pop()
+      pos += 1
+    return text[start:pos].strip(), pos
+
+  if text[pos : pos + 2] == "<<":
+    m = re.match(r"<<-?([A-Za-z_][A-Za-z0-9_-]*)\r?\n", text[pos:])
+    if m:
+      next_pos = _advance_hcl_non_code(text, pos)
+      end = n if next_pos is None else next_pos
+      return text[start:end].strip(), end
+
+  # Single-line scalar or expression; stop at newline or unquoted comment.
+  end = pos
+  while pos < n and text[pos] != "\n":
+    ch = text[pos]
+    if ch == "#" or (ch == "/" and pos + 1 < n and text[pos + 1] in "/*"):
+      break
+    if ch == '"':
+      next_pos = _advance_hcl_non_code(text, pos)
+      pos = n if next_pos is None else next_pos
+      end = pos
+      continue
+    pos += 1
+    end = pos
+  expr = text[start:end].strip()
+  while pos < n and text[pos] != "\n":
+    pos += 1
+  return expr, pos
+
+
+def _parse_hcl_body_attrs(body: str) -> tuple[dict[str, str], dict[str, str]]:
+  """Parses top-level and qualified nested-block attributes, skipping maps."""
+  top_attrs: dict[str, str] = {}
+  all_attrs: dict[str, str] = {}
+  block_stack: list[str] = []
+  pos = 0
+  n = len(body)
+
+  while pos < n:
+    ch = body[pos]
+    if ch in " \t\r\n":
+      pos += 1
+      continue
+    next_pos = _advance_hcl_non_code(body, pos)
+    if next_pos is not None:
+      pos = next_pos
+      continue
+    if ch == "}":
+      if block_stack:
+        block_stack.pop()
+      pos += 1
+      continue
+
+    m = _HCL_IDENT_RE.match(body, pos)
+    if not m:
+      pos += 1
+      continue
+
+    name = m.group(0)
+    cursor = m.end()
+    while cursor < n and body[cursor] in " \t":
+      cursor += 1
+
+    if cursor < n and body[cursor] == "=":
+      expr, pos = _consume_hcl_expr(body, cursor + 1)
+      qualified = ".".join([*block_stack, name]) if block_stack else name
+      if not block_stack:
+        top_attrs[name] = expr
+      all_attrs[qualified] = expr
+      continue
+
+    # Nested block header: `<type> ["label"...] {`
+    scan = cursor
+    found_brace = False
+    while scan < n and body[scan] != "\n":
+      if body[scan] == "{":
+        found_brace = True
+        scan += 1
+        break
+      skip = _advance_hcl_non_code(body, scan)
+      if skip is not None:
+        scan = skip
+        continue
+      scan += 1
+    if found_brace:
+      block_stack.append(name)
+      pos = scan
+      continue
+
+    pos = m.end()
+
+  return top_attrs, all_attrs
+
+
 def _extract_resource_blocks(
     hcl_text: str,
 ) -> tuple[list[ResourceBlock], list[str]]:
@@ -296,28 +417,7 @@ def _extract_resource_blocks(
       continue
 
     body = hcl_text[body_start : pos - 1]
-    top_attrs: dict[str, str] = {}
-    all_attrs: dict[str, str] = {}
-    line_depth = 0
-    for line in body.splitlines():
-      stripped = line.strip()
-      if stripped and not stripped.startswith(("#", "//", "/*")):
-        kv = _KV_LINE_RE.match(line)
-        if kv and not kv.group(2).startswith("{"):
-          if line_depth == 0:
-            top_attrs[kv.group(1)] = kv.group(2).strip()
-          all_attrs[kv.group(1)] = kv.group(2).strip()
-      scan = 0
-      while scan < len(line):
-        next_scan = _advance_hcl_non_code(line, scan)
-        if next_scan is not None:
-          scan = next_scan
-          continue
-        if line[scan] == "{":
-          line_depth += 1
-        elif line[scan] == "}":
-          line_depth = max(0, line_depth - 1)
-        scan += 1
+    top_attrs, all_attrs = _parse_hcl_body_attrs(body)
     blocks.append(
         ResourceBlock(
             resource_type=r_type,
@@ -428,19 +528,26 @@ def _check_tf_block(
   for attr in sorted(nested_only & set(block.top_level_attrs)):
     errors.append(
         f"{rel_path}: In {block.address}, '{attr}' is at the top level; "
-        "nest it inside 'properties {{ ... }}'."
+        "nest it inside 'properties { ... }'."
     )
 
   for line in block.raw_body.splitlines():
-    if _HCL_LITERAL_PW_RE.match(line):
+    pw_match = _HCL_LITERAL_PW_RE.match(line)
+    if pw_match:
+      pw_attr = pw_match.group(1)
       errors.append(
-          f"{rel_path}: {block.address} hardcodes a literal 'admin_password'; "
+          f"{rel_path}: {block.address} hardcodes a literal '{pw_attr}'; "
           "inject it via TF_VAR_* or Secret Manager."
       )
 
-  if "admin_password" in block.all_scalar_attrs:
+  found_pw_attrs = sorted({
+      key.rsplit(".", 1)[-1]
+      for key in block.all_scalar_attrs
+      if key.rsplit(".", 1)[-1] in _HCL_SENSITIVE_ATTRS
+  })
+  for pw_attr in found_pw_attrs:
     warnings.append(
-        f"{rel_path}: {block.address} sets 'admin_password', which persists in"
+        f"{rel_path}: {block.address} sets '{pw_attr}', which persists in"
         " Terraform state (hashicorp/google does not expose a write-only"
         " attribute); store state in an encrypted, access-controlled backend."
     )
@@ -559,7 +666,11 @@ def validate_day2_diff(
       new_v = after.all_scalar_attrs.get(key)
       if old_v == new_v:
         continue
-      if key in force_new:
+      is_force_new = key in force_new or (
+          key.startswith("properties.")
+          and any(part in force_new for part in key.split(".")[1:])
+      )
+      if is_force_new:
         destructive.append({
             "resource": addr,
             "attribute": key,

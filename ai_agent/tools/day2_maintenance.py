@@ -41,6 +41,7 @@ IMMUTABLE_FORCE_NEW_ATTRIBUTES: dict[str, list[str]] = {
         "odb_subnet",
         "cidr",
         "admin_password",
+        "tde_wallet_password",
         "compute_count",
         "data_storage_size_tb",
         "data_storage_size_gb",
@@ -95,7 +96,6 @@ IMMUTABLE_FORCE_NEW_ATTRIBUTES: dict[str, list[str]] = {
     ],
     "google_oracle_database_exadb_vm_cluster": [
         "exadb_vm_cluster_id",
-        "gcp_oracle_zone",
         "odb_network",
         "odb_subnet",
         "backup_odb_subnet",
@@ -115,6 +115,7 @@ IMMUTABLE_FORCE_NEW_ATTRIBUTES: dict[str, list[str]] = {
         "odb_network",
         "odb_subnet",
         "admin_password",
+        "tde_wallet_password",
         "shape",
         "compute_count",
         "compute_model",
