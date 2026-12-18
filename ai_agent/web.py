@@ -1170,7 +1170,7 @@ def main() -> None:
             ```json
             {
               "servers": {
-                "oracle-google-onboarding-agent": {
+                "odb-onboarding": {
                   "type": "stdio",
                   "command": "/ABSOLUTE/PATH/TO/oracle-at-google-onboarding-agent/.venv/bin/odb-mcp-server",
                   "args": [],

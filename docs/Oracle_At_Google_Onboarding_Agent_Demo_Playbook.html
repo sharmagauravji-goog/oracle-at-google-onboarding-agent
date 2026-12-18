@@ -15,7 +15,7 @@ th { background-color: #e8f0fe; color: #174ea6; font-weight: bold; }
 </style></head><body>
 <h1>Oracle@Google Onboarding Agent — Live Demo Flow Playbook (Antigravity IDE Edition)</h1>
 <p><b>Target Audience:</b> Google Cloud &amp; Oracle Internal Field Teams (CEs, Cloud Architects, FSRs) and Enterprise Customers</p>
-<p><b>Deployment Environment:</b> Google Antigravity IDE + <code>oracle-google-onboarding-agent</code> MCP Server (<code>stdio</code>)</p>
+<p><b>Deployment Environment:</b> Google Antigravity IDE + <code>odb-onboarding</code> MCP Server (<code>stdio</code>)</p>
 <p><b>Agent Package:</b> <code>oracle-at-google-onboarding-agent</code> (<code>odb-mcp-server</code> / <code>odb-onboarding-agent</code>)</p>
 <hr/>
 <h2>Executive Summary &amp; Demo Value Proposition</h2>
@@ -29,10 +29,14 @@ th { background-color: #e8f0fe; color: #174ea6; font-weight: bold; }
 <h2>Pre-Demo Setup Checklist in Antigravity IDE (2 Minutes)</h2>
 <p style='margin: 4px 0 4px 18px;'>• <b>Verify MCP Server Registration in Antigravity:</b></p>
 <p style='margin: 4px 0 4px 18px;'>• Open the Antigravity Agent pane → click <b>Additional Options (<code>...</code>)</b> → <b>MCP Servers</b>.</p>
-<p style='margin: 4px 0 4px 18px;'>• Confirm <b><code>oracle-google-onboarding-agent</code></b> shows a <b>green connected dot</b> with all <b>10 MCP tools</b> loaded:</p>
+<p style='margin: 4px 0 4px 18px;'>• Confirm <b><code>odb-onboarding</code></b> shows a <b>green connected dot</b> with all <b>14 MCP tools</b> loaded (keep the server key short — <code>odb-onboarding</code>, 14 chars — so Antigravity&#x27;s 64-char <code>mcp_&lt;server&gt;_&lt;tool&gt;</code> limit never drops the longest tools):</p>
 <p style='margin: 4px 0 4px 18px;'>• <code>get_odb_onboarding_guide</code></p>
 <p style='margin: 4px 0 4px 18px;'>• <code>evaluate_onboarding_readiness</code></p>
 <p style='margin: 4px 0 4px 18px;'>• <code>verify_live_onboarding_and_iam_readiness</code></p>
+<p style='margin: 4px 0 4px 18px;'>• <code>run_odb_architecture_wizard</code></p>
+<p style='margin: 4px 0 4px 18px;'>• <code>manage_onboarding_progress_tracker</code></p>
+<p style='margin: 4px 0 4px 18px;'>• <code>simulate_day2_scaling_what_if</code></p>
+<p style='margin: 4px 0 4px 18px;'>• <code>get_guardrail_telemetry_report</code></p>
 <p style='margin: 4px 0 4px 18px;'>• <code>generate_odb_diagram</code></p>
 <p style='margin: 4px 0 4px 18px;'>• <code>generate_golden_terraform</code></p>
 <p style='margin: 4px 0 4px 18px;'>• <code>validate_odb_network_cidrs</code></p>

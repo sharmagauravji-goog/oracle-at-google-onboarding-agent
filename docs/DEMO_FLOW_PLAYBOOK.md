@@ -1,7 +1,7 @@
 # Oracle@Google Onboarding Agent — Live Demo Flow Playbook (Antigravity IDE Edition)
 
 **Target Audience:** Google Cloud & Oracle Internal Field Teams (CEs, Cloud Architects, FSRs) and Enterprise Customers  
-**Deployment Environment:** Google Antigravity IDE + `oracle-google-onboarding-agent` MCP Server (`stdio`)  
+**Deployment Environment:** Google Antigravity IDE + `odb-onboarding` MCP Server (`stdio`)  
 **Agent Package:** `oracle-at-google-onboarding-agent` (`odb-mcp-server` / `odb-onboarding-agent`)
 
 ---
@@ -22,10 +22,14 @@ When integrated into **Google Antigravity IDE** via the built-in **Model Context
 
 1. **Verify MCP Server Registration in Antigravity:**
    - Open the Antigravity Agent pane → click **Additional Options (`...`)** → **MCP Servers**.
-   - Confirm **`oracle-google-onboarding-agent`** shows a **green connected dot** with all **10 MCP tools** loaded:
+   - Confirm **`odb-onboarding`** shows a **green connected dot** with all **14 MCP tools** loaded (keep the server key short — `odb-onboarding`, 14 chars — so Antigravity's 64-char `mcp_<server>_<tool>` limit never drops the longest tools):
      - `get_odb_onboarding_guide`
      - `evaluate_onboarding_readiness`
      - `verify_live_onboarding_and_iam_readiness`
+     - `run_odb_architecture_wizard`
+     - `manage_onboarding_progress_tracker`
+     - `simulate_day2_scaling_what_if`
+     - `get_guardrail_telemetry_report`
      - `generate_odb_diagram`
      - `generate_golden_terraform`
      - `validate_odb_network_cidrs`

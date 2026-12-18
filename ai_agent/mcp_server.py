@@ -32,7 +32,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("odb_mcp_server")
 
-MCP_SERVER_NAME = "oracle-google-onboarding-agent"
+MCP_SERVER_NAME = "odb-onboarding"
 MCP_SERVER_VERSION = "0.2.0"
 DEFAULT_PROTOCOL_VERSION = "2024-11-05"
 

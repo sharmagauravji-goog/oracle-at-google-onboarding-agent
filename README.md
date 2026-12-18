@@ -207,18 +207,20 @@ pip install -r requirements.txt && pip install -e .
 realpath .venv/bin/odb-mcp-server
 ```
 
-#### Step 2: Add `oracle-google-onboarding-agent` to Antigravity's `mcp_config.json`
+#### Step 2: Add `odb-onboarding` to Antigravity's `mcp_config.json`
 You can configure the MCP server via the Antigravity UI or by editing the configuration file directly:
 
 - **Via Antigravity UI**: In the Antigravity Agent side pane, click **Additional Options (`...`)** at the top right → **MCP Servers** → **Manage MCP Servers** (or **View raw config**) to open `mcp_config.json`.
 - **Via Config File Directly**: Open `~/.gemini/config/mcp_config.json` (or `~/.gemini/antigravity/mcp_config.json` depending on your environment).
 
-Add the `oracle-google-onboarding-agent` entry under `"mcpServers"` (replace `/ABSOLUTE/PATH/TO/...` with the output of `realpath .venv/bin/odb-mcp-server` and your target workspace directory):
+Add the `odb-onboarding` entry under `"mcpServers"` (replace `/ABSOLUTE/PATH/TO/...` with the output of `realpath .venv/bin/odb-mcp-server` and your target workspace directory):
+
+> **Why `odb-onboarding`?** Antigravity prefixes every MCP tool as `mcp_<server>_<tool>` and drops tools exceeding **64 characters**. Keeping the server key short (`odb-onboarding`, 14 chars) leaves 45 characters for tool names so all **14 tools** load cleanly (a longer key such as `oracle-google-onboarding-agent` drops `verify_live_onboarding_and_iam_readiness`, `manage_onboarding_progress_tracker`, and `get_guardrail_telemetry_report`).
 
 ```json
 {
   "mcpServers": {
-    "oracle-google-onboarding-agent": {
+    "odb-onboarding": {
       "command": "/ABSOLUTE/PATH/TO/oracle-at-google-onboarding-agent/.venv/bin/odb-mcp-server",
       "args": [],
       "env": {
@@ -236,7 +238,7 @@ Add the `oracle-google-onboarding-agent` entry under `"mcpServers"` (replace `/A
 #### Step 3: Refresh & Verify Tool Discovery in Antigravity
 1. Save `mcp_config.json`.
 2. In the Antigravity Agent pane, navigate to **Additional Options (`...`) > MCP Servers** and click **Refresh** (or start a new conversation).
-3. Confirm that **`oracle-google-onboarding-agent`** shows a green connected status and lists all **14 tools** (`get_odb_onboarding_guide`, `evaluate_onboarding_readiness`, `verify_live_onboarding_and_iam_readiness`, `run_odb_architecture_wizard`, `manage_onboarding_progress_tracker`, `simulate_day2_scaling_what_if`, `get_guardrail_telemetry_report`, `generate_odb_diagram`, `generate_golden_terraform`, `validate_odb_network_cidrs`, `validate_odb_terraform_hcl`, `inspect_day2_workspace`, `analyze_day2_terraform_diff`, and `list_odb_provider_resources`).
+3. Confirm that **`odb-onboarding`** shows a green connected status and lists all **14 tools** (`get_odb_onboarding_guide`, `evaluate_onboarding_readiness`, `verify_live_onboarding_and_iam_readiness`, `run_odb_architecture_wizard`, `manage_onboarding_progress_tracker`, `simulate_day2_scaling_what_if`, `get_guardrail_telemetry_report`, `generate_odb_diagram`, `generate_golden_terraform`, `validate_odb_network_cidrs`, `validate_odb_terraform_hcl`, `inspect_day2_workspace`, `analyze_day2_terraform_diff`, and `list_odb_provider_resources`).
 4. *(Optional)* To sanity-check the `stdio` server from your terminal before connecting:
    ```bash
    echo '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}' | .venv/bin/odb-mcp-server
@@ -258,7 +260,7 @@ Create `.vscode/mcp.json` (or `.cursor/mcp.json`) in your project workspace:
 ```json
 {
   "servers": {
-    "oracle-google-onboarding-agent": {
+    "odb-onboarding": {
       "type": "stdio",
       "command": "/ABSOLUTE/PATH/TO/oracle-at-google-onboarding-agent/.venv/bin/odb-mcp-server",
       "args": [],
@@ -276,7 +278,7 @@ Create `.vscode/mcp.json` (or `.cursor/mcp.json`) in your project workspace:
 Register the `stdio` MCP server directly in **Claude Code**:
 
 ```bash
-claude mcp add oracle-google-onboarding-agent \
+claude mcp add odb-onboarding \
   -e ODB_WORKSPACE_ROOT="$(pwd)" \
   -e ODB_AGENT_MODEL="gemini-3.8-flash" \
   -e ODB_FAST_VALIDATION="1" \
@@ -287,7 +289,7 @@ claude mcp add oracle-google-onboarding-agent \
 ```json
 {
   "mcpServers": {
-    "oracle-google-onboarding-agent": {
+    "odb-onboarding": {
       "command": "/ABSOLUTE/PATH/TO/oracle-at-google-onboarding-agent/.venv/bin/odb-mcp-server",
       "args": [],
       "env": {

@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from ai_agent.mcp_server import MCP_TOOL_DEFINITIONS, handle_jsonrpc_message
+from ai_agent.mcp_server import MCP_SERVER_NAME, MCP_TOOL_DEFINITIONS, handle_jsonrpc_message
 
 
 def test_mcp_server_never_exposes_apply_or_destroy() -> None:
@@ -42,7 +42,7 @@ def test_mcp_server_initialize_and_tools_list() -> None:
         }
     )
     assert init_resp is not None
-    assert init_resp["result"]["serverInfo"]["name"] == "oracle-google-onboarding-agent"
+    assert init_resp["result"]["serverInfo"]["name"] == "odb-onboarding"
 
     list_resp = handle_jsonrpc_message(
         {"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}}
@@ -51,6 +51,14 @@ def test_mcp_server_initialize_and_tools_list() -> None:
     tools = list_resp["result"]["tools"]
     assert len(tools) == len(MCP_TOOL_DEFINITIONS)
     assert len(tools) >= 8
+
+
+def test_mcp_prefixed_tool_names_fit_64_char_limit() -> None:
+    for tool in MCP_TOOL_DEFINITIONS:
+        prefixed = f"mcp_{MCP_SERVER_NAME}_{tool['name']}"
+        assert len(prefixed) <= 64, (
+            f"MCP tool '{prefixed}' is {len(prefixed)} chars (limit: 64)"
+        )
 
 
 def test_mcp_generate_golden_returns_concise_summary_and_enforces_workspace_containment(
