@@ -120,7 +120,7 @@ ONBOARDING_KNOWLEDGE_BASE: dict[str, dict[str, Any]] = {
             "2_network_team": {
                 "persona": "Network Engineering Team (`team_role='network'`, `deployment_layer='network_only'`)",
                 "least_privilege_iam_roles": [
-                    "roles/compute.networkAdmin (or Shared VPC Host/Service project `roles/compute.networkUser`)",
+                    "roles/compute.networkAdmin",
                     "roles/oracledatabase.networkAdmin",
                 ],
                 "owned_terraform_resources": [
@@ -293,14 +293,16 @@ ONBOARDING_KNOWLEDGE_BASE: dict[str, dict[str, Any]] = {
                 "Simplest topology for dedicated database projects."
             ),
             "2. Shared VPC (Host Project + Service Project)": (
-                "Enterprise standard: The VPC lives in a central Shared VPC Host Project (`projects/<host-project>/global/networks/<vpc>`), "
-                "while the `google_oracle_database_odb_network`, subnets, and databases are deployed in a Service Project. "
-                "Requires `roles/compute.networkUser` / Service Networking permissions on the Host Project."
+                "Enterprise standard: The Shared VPC, `google_oracle_database_odb_network`, and `google_oracle_database_odb_subnet` resources "
+                "all live in the central Shared VPC Host Project (same project as the linked billing account). "
+                "Database resources live in Service Projects, and DBAs receive `roles/oracledatabase.odbSubnetUser` in the Host Project."
             ),
             "3. Hub-and-Spoke with NCC / Cloud Interconnect / HA VPN": (
-                "When application VMs, GKE clusters, or on-premises users connect from a different VPC or on-prem datacenter via "
-                "Network Connectivity Center (NCC), VPC Network Peering, or Cloud Interconnect/VPN, ensure custom route export/import "
-                "(`export_custom_routes = true` / `import_custom_routes = true`) and Cloud Router custom route advertisements include the ODB `CLIENT_SUBNET` CIDR."
+                "`google_oracle_database_odb_network` provisions four Google-managed Partner Interconnect VLAN attachments and a managed Cloud Router "
+                "(not VPC Network Peering, so peering `export_custom_routes`/`import_custom_routes` do not apply). "
+                "For NCC hybrid hub-and-spoke routing, attach the four VLAN attachments as an NCC hybrid spoke with `--site-to-site-data-transfer` "
+                "(without attaching the routing VPC as a VPC spoke to the same hub), configure Cloud DNS peering zones from workload VPC spokes to the routing VPC, "
+                "and use an inbound DNS server policy in the routing VPC for on-premises clients. Customer-managed Cloud Router custom route advertisements apply to the non-NCC hybrid pattern."
             ),
             "4. Private DNS Resolution (`*.oraclevcn.com`)": (
                 "ODB@GCP automatically configures DNS forwarding for the ODB Network's private DNS domain (e.g., `*.oraclevcn.com`) "
@@ -308,7 +310,7 @@ ONBOARDING_KNOWLEDGE_BASE: dict[str, dict[str, Any]] = {
             ),
         },
         "anti_hallucination_rules": [
-            "NEVER tell a customer to manually set up an IPSec VPN or Cross-Cloud Interconnect between GCP and OCI to create an ODB Network; `google_oracle_database_odb_network` handles the colocated partner peering automatically.",
+            "NEVER tell a customer to manually set up an IPSec VPN or Cross-Cloud Interconnect between GCP and OCI to create an ODB Network; `google_oracle_database_odb_network` provisions four Google-managed Partner Interconnect VLAN attachments and a managed Cloud Router automatically.",
             "NEVER use a CIDR smaller than `/28` (such as `/29` or `/30`) for an ODB Subnet.",
             "In `hashicorp/google`, the parent network attribute on `google_oracle_database_odb_subnet` is `odbnetwork` (no underscore), while on workload resources it is `odb_network`.",
         ],

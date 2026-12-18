@@ -831,7 +831,7 @@ def build_interactive_diagram_spec(
         ]
         edges = [
             {"id": "e1", "from": "app_tier", "to": "vpc", "label": "Shared Subnet", "flow_type": "sql", "layer": "core"},
-            {"id": "e2", "from": "vpc", "to": "odb_net", "label": "Partner Peering (<2ms)", "flow_type": "sql", "layer": "core"},
+            {"id": "e2", "from": "vpc", "to": "odb_net", "label": "4x Managed Partner IC VLANs", "flow_type": "sql", "layer": "core"},
             {"id": "e3", "from": "cloud_dns", "to": "client_subnet", "label": "*.oraclevcn.com DNS", "flow_type": "dns", "layer": "core", "dashed": True},
             {"id": "e4", "from": "odb_net", "to": "client_subnet", "label": "App Plane", "flow_type": "sql", "layer": "core"},
             {"id": "e5", "from": "odb_net", "to": "backup_subnet", "label": "Backup Plane", "flow_type": "backup", "layer": "core", "dashed": True},
@@ -884,14 +884,14 @@ def build_interactive_diagram_spec(
             _node(
                 "vpc",
                 "NCC Hub & Transit VPC",
-                f"export_custom_routes ({v_cidr})",
+                f"NCC hybrid spoke ({v_cidr})",
                 305,
                 260,
                 220,
                 92,
                 team_owner="network",
                 terraform_resource="google_network_connectivity_hub",
-                hcl_snippet="# NCC Hub bridges hybrid spokes and exports custom routes to ODB VPC",
+                hcl_snippet="# Attach 4 managed Partner Interconnect VLANs as NCC hybrid spoke (--site-to-site-data-transfer)",
                 iam_roles=["roles/networkconnectivity.hubAdmin", "roles/compute.networkAdmin"],
                 ip_math=cidr_report["vpc_math"]["summary"],
                 editable_field="vpc_cidr",
@@ -971,7 +971,7 @@ def build_interactive_diagram_spec(
         edges = [
             {"id": "e1", "from": "onprem_dc", "to": "interconnect", "label": "Dedicated VLAN / VPN", "flow_type": "sql", "layer": "core"},
             {"id": "e2", "from": "interconnect", "to": "vpc", "label": "BGP Custom Routes", "flow_type": "sql", "layer": "core"},
-            {"id": "e3", "from": "vpc", "to": "client_subnet", "label": "NCC / Partner Peering", "flow_type": "sql", "layer": "core"},
+            {"id": "e3", "from": "vpc", "to": "client_subnet", "label": "NCC Hybrid Spoke (4x VLANs)", "flow_type": "sql", "layer": "core"},
             {"id": "e4", "from": "client_subnet", "to": "workload_db", "label": "SQL*Net 2484", "flow_type": "sql", "layer": "core"},
             {"id": "e5", "from": "vpc", "to": "odb_net_dr", "label": "DR Route Failover", "flow_type": "dr", "layer": "core", "dashed": True},
             {"id": "e6", "from": "odb_net_dr", "to": "dr_standby", "label": "Standby Client", "flow_type": "dr", "layer": "core", "dashed": True},
@@ -1450,7 +1450,7 @@ def build_interactive_diagram_spec(
             ),
         ]
         edges = [
-            {"id": "e1", "from": "vpc", "to": "odb_net", "label": "Partner Peering (<2ms)", "flow_type": "sql", "layer": "core"},
+            {"id": "e1", "from": "vpc", "to": "odb_net", "label": "4x Managed Partner IC VLANs", "flow_type": "sql", "layer": "core"},
             {"id": "e2", "from": "cloud_dns", "to": "client_subnet", "label": "*.oraclevcn.com DNS", "flow_type": "dns", "layer": "core", "dashed": True},
             {"id": "e3", "from": "odb_net", "to": "client_subnet", "label": "Client Plane", "flow_type": "sql", "layer": "core"},
             {"id": "e4", "from": "odb_net", "to": "backup_subnet", "label": "Backup Plane", "flow_type": "backup", "layer": "core", "dashed": True},

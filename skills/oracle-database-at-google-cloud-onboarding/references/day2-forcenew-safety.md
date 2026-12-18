@@ -38,8 +38,8 @@ attributes before modifying live production Terraform configurations.
      `google_oracle_database_cloud_vm_cluster` (including `cpu_core_count`,
      `compute_count`, `data_storage_size_tb`, `memory_size_gb`, and
      `ssh_public_keys`) are `ForceNew: true` and trigger destroy-and-recreate
-     if edited in Terraform. Perform online scaling via Google Cloud Console,
-     `gcloud`, or OCI Console instead, and add
+     if edited in Terraform. Perform online scaling via the Google Cloud
+     console, `gcloud`, or OCI Console instead, and add
      `lifecycle { ignore_changes = [properties[0].cpu_core_count] }` (or refresh
      state) so subsequent Terraform runs do not plan replacement.
    - To change an ODB subnet `cidr_range`, provision a new non-overlapping

@@ -1,9 +1,10 @@
 # CMEK Encryption, Backups, and Observability
 
-Configure Google Cloud KMS Customer-Managed Encryption Keys (CMEK), isolated
-backup traffic, and native Cloud Monitoring for Oracle Database@Google Cloud.
+Configure Cloud Key Management Service (Cloud KMS) Customer-Managed Encryption
+Keys (CMEK), isolated backup traffic, and native Cloud Monitoring for Oracle
+Database@Google Cloud.
 
-## Google Cloud KMS CMEK Configuration
+## Cloud KMS CMEK Configuration
 
 Transparent Data Encryption (TDE) at rest and TLS 1.2+ / mTLS in transit are
 always enabled by default. When configuring **Cloud KMS CMEK**, satisfy all four
@@ -49,7 +50,7 @@ rules:
    ```
 4. **Attach the key in Console / API**: `hashicorp/google` does not expose a
    `kms_key` attribute on `google_oracle_database_autonomous_database`.
-   - **Autonomous Database**: Open the database in Google Cloud Console ->
+   - **Autonomous Database**: Open the database in the Google Cloud console ->
      **Encryption** -> **Manage** -> **Google Cloud customer-managed key** (or
      update via REST API). Rotation requires assigning a new Cloud KMS key
      (`cloudkms` key versioning is not supported).
@@ -72,7 +73,7 @@ and [Use CMEK](https://docs.cloud.google.com/oracle/database/docs/use-cmek.md).
   `google_oracle_database_cloud_vm_cluster`, or `data_collection_options` on
   `google_oracle_database_exadb_vm_cluster` and
   `google_oracle_database_db_system`.
-- **Google Cloud Observability**: Metrics export automatically under
+- **Cloud Monitoring and Cloud Logging**: Metrics export automatically under
   `oracledatabase.googleapis.com/*`, and Admin Activity / Data Access events log
   to Cloud Logging
   (`https://docs.cloud.google.com/oracle/database/docs/view-audit-logs.md`).

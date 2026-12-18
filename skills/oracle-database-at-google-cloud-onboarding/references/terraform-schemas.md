@@ -25,11 +25,11 @@ infrastructure. Never generate `oci_core_vcn`, `oci_core_subnet`, or
    in `terraform.tfstate`. Explicitly warn users about this.
 3. **Mitigate state exposure**: Inject `admin_password` at runtime via
    `TF_VAR_admin_password` or `data.google_secret_manager_secret_version`, and
-   store state in an encrypted, IAM-restricted remote GCS backend with
+   store state in an encrypted, IAM-restricted remote Cloud Storage backend with
    versioning and least-privilege access (never commit `.tfvars`).
 4. **CMEK configuration**: `google_oracle_database_autonomous_database` does not
    expose a `properties.kms_key` attribute in `hashicorp/google`; enable CMEK
-   via Google Cloud Console or the REST API (see
+   via the Google Cloud console or the REST API (see
    [CMEK, Backups, and Monitoring](cmek-encryption-monitoring.md)).
 
 ```terraform
@@ -48,7 +48,8 @@ resource "google_oracle_database_autonomous_database" "orders" {
   deletion_protection    = true
 
   # Inject via TF_VAR_admin_password or Secret Manager and store state in an
-  # encrypted, access-controlled GCS backend (admin_password persists in state).
+  # encrypted, access-controlled Cloud Storage backend (admin_password persists
+  # in state).
   admin_password = var.admin_password
 
   properties {

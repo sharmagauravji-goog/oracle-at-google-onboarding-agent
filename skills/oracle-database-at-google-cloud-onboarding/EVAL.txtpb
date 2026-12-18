@@ -16,7 +16,7 @@ cases {
   expectations: "The response MUST specify the required Google Cloud IAM roles for initial procurement and onboarding, including `roles/oracledatabase.admin` and billing/procurement permissions (`roles/consumerprocurement.orderAdmin` or `roles/billing.admin`)."
   expectations: "The response MUST explain the OCI account/tenancy linking step that connects the Google Cloud project/billing account with either a newly created or existing OCI tenancy."
   expectations: "The response MUST include registering the resulting Customer Support Identifier (CSI) with My Oracle Support (MOS) for operational support readiness."
-  expectations: "The response MUST NOT claim that Marketplace-procured Oracle Database@Google Cloud infrastructure is billed on a separate OCI invoice rather than through Google Cloud Billing."
+  expectations: "The response MUST NOT claim that Marketplace-procured Oracle Database@Google Cloud infrastructure is billed on a separate OCI invoice rather than through Cloud Billing."
 }
 
 cases {
@@ -67,14 +67,14 @@ cases {
 cases {
   name: "cmek_cloud_kms_service_agent_binding"
   prompt:
-    "How do I configure Customer-Managed Encryption Keys (CMEK) with Google "
-    "Cloud KMS for an Oracle Autonomous Database in project 'bank-odb-prod' "
-    "(project number '987654321098') deployed in 'us-east4'?"
+    "How do I configure Customer-Managed Encryption Keys (CMEK) with Cloud Key "
+    "Management Service (Cloud KMS) for an Oracle Autonomous Database in project "
+    "'bank-odb-prod' (project number '987654321098') deployed in 'us-east4'?"
   expectations: "The response MUST explain retrieving the unique per-resource Oracle-managed service account Principal ID from the database details page (NOT binding the project-wide `service-987654321098@gcp-sa-oracledatabase.iam.gserviceaccount.com` service agent)."
   expectations: "The response MUST grant both `roles/cloudkms.cryptoKeyEncrypterDecrypter` and `roles/cloudkms.viewer` on the Cloud KMS CryptoKey to that per-resource service account Principal ID."
   expectations: "The response MUST state that the Cloud KMS KeyRing and symmetric CryptoKey MUST be created as a multi-region key matching the database macro-region (`us` for `us-east4`), not a single-region key."
-  expectations: "The response MUST explain enabling/attaching the Cloud KMS key on Autonomous Database via Google Cloud Console or the REST API (and NOT invent a Terraform `properties.kms_key` attribute)."
-  expectations: "The response MUST NOT bind the KMS key permission solely to the default Compute Engine service account (`-compute@developer.gserviceaccount.com`)."
+  expectations: "The response MUST explain enabling/attaching the Cloud KMS key on Autonomous Database via the Google Cloud console or the REST API (and NOT invent a Terraform `properties.kms_key` attribute)."
+  expectations: "The response MUST NOT bind the Cloud KMS key permission solely to the default Compute Engine service account (`-compute@developer.gserviceaccount.com`)."
 }
 
 cases {

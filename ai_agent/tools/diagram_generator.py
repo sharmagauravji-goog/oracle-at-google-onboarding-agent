@@ -224,16 +224,22 @@ def generate_odb_architecture_diagram(
 +--------------------------------------+                                      +-----------------------------------------------+
 """.strip(),
             "key_takeaways": [
-                "`google_oracle_database_odb_network` automatically establishes high-speed partner peering with the customer VPC—no manual IPSec VPN or VLAN attachment needed.",
+                "`google_oracle_database_odb_network` provisions four Google-managed Partner Interconnect VLAN attachments and a managed Cloud Router automatically—no manual IPSec VPN required.",
                 "`CLIENT_SUBNET` and `BACKUP_SUBNET` must each be `/28` or larger and must NOT overlap with `vpc_cidr` (`" + v_cidr + "`).",
             ],
         },
         "networking_shared_vpc": {
             "title": f"ODB@GCP Enterprise Shared VPC Topology (Host + Service Project in {reg})",
             "mermaid": f"""flowchart TB
-    subgraph HostProj["Shared VPC Host Project (network_project_id)"]
+    subgraph HostProj["Shared VPC Host Project (VPC + ODB Network + ODB Subnets)"]
         SharedVPC["Shared VPC Network ({v_cidr})\nprojects/<host-project>/global/networks/<vpc>"]
+        ODBNet["google_oracle_database_odb_network\n(Host Project)"]
+        ClientSub["google_oracle_database_odb_subnet\nCLIENT_SUBNET ({c_cidr})"]
+        BackupSub["google_oracle_database_odb_subnet\nBACKUP_SUBNET ({b_cidr})"]
         DNS["Cloud DNS Private Forwarding (*.oraclevcn.com)"]
+        SharedVPC <== "4x Managed Partner IC VLANs" ==> ODBNet
+        ODBNet --> ClientSub
+        ODBNet --> BackupSub
     end
 
     subgraph AppServiceProj["App Service Project"]
@@ -241,16 +247,12 @@ def generate_odb_architecture_diagram(
     end
 
     subgraph ODBServiceProj["Database Service Project ({proj}) — Zone: {ozone}"]
-        ODBNet["google_oracle_database_odb_network\nnetwork = data.google_compute_network.shared_vpc.id"]
-        ClientSub["google_oracle_database_odb_subnet\nCLIENT_SUBNET ({c_cidr})"]
-        BackupSub["google_oracle_database_odb_subnet\nBACKUP_SUBNET ({b_cidr})"]
-        Exa["ODB Workload (ADB / Exadata / Exascale)"]
-        ODBNet --> ClientSub --> Exa
-        ODBNet --> BackupSub -.-> Exa
+        Exa["Oracle Database@Google Cloud\n(ADB / Exadata / Exascale)"]
     end
 
     GKE --> SharedVPC
-    SharedVPC <== "Partner Peering" ==> ODBNet""",
+    ClientSub --> Exa
+    BackupSub -.-> Exa""",
             "ascii": f"""
 +-----------------------------------------------------------------------+
 | Shared VPC Host Project (network_project_id)                          |
@@ -270,8 +272,8 @@ def generate_odb_architecture_diagram(
 +-------------------------------+           +-------------------------------------------+
 """.strip(),
             "key_takeaways": [
-                "In Shared VPC deployments, `google_oracle_database_odb_network` is created in the Database Service Project, while its `network` attribute references the Host Project VPC ID.",
-                "Ensure the Service Project identity has `roles/compute.networkUser` and Service Networking permissions on the Host Project.",
+                "In Shared VPC deployments, `google_oracle_database_odb_network` and `google_oracle_database_odb_subnet` must be created in the Host Project (same project as the Shared VPC and linked billing account); only database resources live in Service Projects.",
+                "Grant Service Project DBAs `roles/oracledatabase.odbSubnetUser` in the Host Project (not `roles/compute.networkUser`).",
             ],
         },
         "networking_hub_and_spoke_ha_dr": {
@@ -283,7 +285,7 @@ def generate_odb_architecture_diagram(
 
     subgraph Hub["GCP Transit Hub VPC"]
         Interconnect["Cloud Interconnect / HA VPN + Cloud Router\n(Advertise ODB CIDR {c_cidr})"]
-        NCC["Network Connectivity Center (NCC) / VPC Peering\n(export_custom_routes = true)"]
+        NCC["NCC Hybrid Spoke (4x Managed VLANs)\n--site-to-site-data-transfer + Cloud DNS peering"]
         Interconnect --> NCC
     end
 
